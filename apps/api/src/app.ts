@@ -7,7 +7,6 @@ import helmetModule from "helmet";
 import {
   pinoHttp,
 } from "pino-http";
-import swaggerUi from "swagger-ui-express";
 
 import {
   env,
@@ -66,6 +65,52 @@ const createHelmetMiddleware =
   "function"
     ? helmetCandidate
     : helmetCandidate.default;
+
+const swaggerUiHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>DocLens API Docs</title>
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui.css"
+  />
+</head>
+
+<body>
+  <div id="swagger-ui"></div>
+
+  <script
+    src="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"
+  ></script>
+
+  <script
+    src="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui-standalone-preset.js"
+  ></script>
+
+  <script>
+    window.onload = function () {
+      window.ui = SwaggerUIBundle({
+        url: "/openapi.json",
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+
+        presets: [
+          SwaggerUIBundle.presets.apis,
+          SwaggerUIStandalonePreset
+        ],
+
+        layout: "StandaloneLayout"
+      });
+    };
+  </script>
+</body>
+</html>`;
 
 export function createApp() {
   const app =
@@ -190,16 +235,50 @@ export function createApp() {
     },
   );
 
-  app.use(
-    "/docs",
-    swaggerUi.serve,
-    swaggerUi.setup(
-      openApiSpec,
-      {
-        explorer:
-          false,
-      },
-    ),
+  /*
+   * Vercel ignores express.static() for Express deployments.
+   *
+   * swagger-ui-express normally serves its CSS/JS assets
+   * through Express static middleware, so production requests
+   * for those assets fall through and return HTML instead.
+   *
+   * Serve a small Swagger HTML shell instead and load the exact
+   * swagger-ui-dist version locked by this project from unpkg.
+   */
+  app.get(
+    [
+      "/docs",
+      "/docs/",
+    ],
+    (
+      _req,
+      res,
+    ) => {
+      res.setHeader(
+        "Content-Security-Policy",
+        [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' https://unpkg.com",
+          "style-src 'self' 'unsafe-inline' https://unpkg.com",
+          "img-src 'self' data: https:",
+          "font-src 'self' data: https:",
+          "connect-src 'self'",
+        ].join(
+          "; ",
+        ),
+      );
+
+      res
+        .status(
+          200,
+        )
+        .type(
+          "html",
+        )
+        .send(
+          swaggerUiHtml,
+        );
+    },
   );
 
   app.use(
