@@ -21,6 +21,7 @@ export {
   conversationResponseSchema,
   conversationSummarySchema,
   createConversationRequestSchema,
+  createConversationResponseSchema,
   createUserMessageRequestSchema,
   messageRoleSchema,
 } from "./conversations.js";

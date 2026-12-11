@@ -5,79 +5,119 @@ import {
   paginationQuerySchema,
   uuidSchema,
 } from "./common.js";
+
 import {
   documentStatusSchema,
 } from "./documents.js";
 
-export const MAX_CHAT_MESSAGE_LENGTH = 4000;
-export const MAX_CONVERSATION_TITLE_LENGTH = 120;
+export const MAX_CHAT_MESSAGE_LENGTH =
+  4000;
 
-export const messageRoleSchema = z.enum([
-  "USER",
-  "ASSISTANT",
-]);
+export const MAX_CONVERSATION_TITLE_LENGTH =
+  120;
 
-export const createConversationRequestSchema = z
-  .object({
-    documentId: uuidSchema,
+export const messageRoleSchema =
+  z.enum([
+    "USER",
+    "ASSISTANT",
+  ]);
 
-    title: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_CONVERSATION_TITLE_LENGTH)
-      .optional(),
-  })
-  .strict();
+export const createConversationRequestSchema =
+  z
+    .object({
+      documentId: uuidSchema,
 
-export const createUserMessageRequestSchema = z
-  .object({
-    content: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_CHAT_MESSAGE_LENGTH),
-  })
-  .strict();
+      title: z
+        .string()
+        .trim()
+        .min(1)
+        .max(
+          MAX_CONVERSATION_TITLE_LENGTH,
+        )
+        .optional(),
+    })
+    .strict();
 
-export const citationSchema = z
-  .object({
-    id: uuidSchema,
-    chunkId: uuidSchema,
-    quote: z.string().min(1),
-    pageNumber: z.number().int().positive(),
-  })
-  .strict();
+export const createUserMessageRequestSchema =
+  z
+    .object({
+      content: z
+        .string()
+        .trim()
+        .min(1)
+        .max(
+          MAX_CHAT_MESSAGE_LENGTH,
+        ),
+    })
+    .strict();
 
-export const conversationMessageSchema = z
-  .object({
-    id: uuidSchema,
-    role: messageRoleSchema,
-    content: z.string(),
-    createdAt: isoDateTimeSchema,
-    citations: z.array(citationSchema),
-  })
-  .strict();
+export const citationSchema =
+  z
+    .object({
+      id: uuidSchema,
+      chunkId: uuidSchema,
+      quote:
+        z.string().min(1),
+      pageNumber:
+        z
+          .number()
+          .int()
+          .positive(),
+    })
+    .strict();
 
-export const conversationDocumentSchema = z
-  .object({
-    id: uuidSchema,
-    name: z.string(),
-    status: documentStatusSchema,
-    activeVersionId: uuidSchema.nullable(),
-  })
-  .strict();
+export const conversationMessageSchema =
+  z
+    .object({
+      id: uuidSchema,
+      role:
+        messageRoleSchema,
+      content:
+        z.string(),
+      createdAt:
+        isoDateTimeSchema,
+      citations:
+        z.array(
+          citationSchema,
+        ),
+    })
+    .strict();
 
-export const conversationSummarySchema = z
-  .object({
-    id: uuidSchema,
-    title: z.string().nullable(),
-    document: conversationDocumentSchema,
-    messageCount: z.number().int().nonnegative(),
-    createdAt: isoDateTimeSchema,
-    updatedAt: isoDateTimeSchema,
-  })
-  .strict();
+export const conversationDocumentSchema =
+  z
+    .object({
+      id: uuidSchema,
+      name: z.string(),
+      status:
+        documentStatusSchema,
+      activeVersionId:
+        uuidSchema.nullable(),
+    })
+    .strict();
+
+export const conversationSummarySchema =
+  z
+    .object({
+      id: uuidSchema,
+      title:
+        z.string().nullable(),
+
+      document:
+        conversationDocumentSchema,
+
+      messageCount:
+        z
+          .number()
+          .int()
+          .nonnegative(),
+
+      createdAt:
+        isoDateTimeSchema,
+
+      updatedAt:
+        isoDateTimeSchema,
+    })
+    .strict();
 
 export const conversationDetailSchema =
   conversationSummarySchema
@@ -85,9 +125,10 @@ export const conversationDetailSchema =
       messageCount: true,
     })
     .extend({
-      messages: z.array(
-        conversationMessageSchema,
-      ),
+      messages:
+        z.array(
+          conversationMessageSchema,
+        ),
     })
     .strict();
 
@@ -97,34 +138,63 @@ export const conversationListQuerySchema =
 export const conversationListResponseSchema =
   z
     .object({
-      data: z.array(
-        conversationSummarySchema,
-      ),
+      data:
+        z.array(
+          conversationSummarySchema,
+        ),
 
-      pagination: z
-        .object({
-          page: z.number().int().positive(),
-          limit: z.number().int().positive(),
-          total: z.number().int().nonnegative(),
-          totalPages: z
-            .number()
-            .int()
-            .nonnegative(),
-        })
-        .strict(),
+      pagination:
+        z
+          .object({
+            page:
+              z
+                .number()
+                .int()
+                .positive(),
+
+            limit:
+              z
+                .number()
+                .int()
+                .positive(),
+
+            total:
+              z
+                .number()
+                .int()
+                .nonnegative(),
+
+            totalPages:
+              z
+                .number()
+                .int()
+                .nonnegative(),
+          })
+          .strict(),
     })
     .strict();
 
-export const conversationResponseSchema = z
-  .object({
-    data: conversationDetailSchema,
-  })
-  .strict();
+export const createConversationResponseSchema =
+  z
+    .object({
+      data:
+        conversationSummarySchema,
+    })
+    .strict();
+
+export const conversationResponseSchema =
+  z
+    .object({
+      data:
+        conversationDetailSchema,
+    })
+    .strict();
 
 export const conversationMessageResponseSchema =
   z
     .object({
-      data: conversationMessageSchema,
+      data:
+        conversationMessageSchema,
     })
     .strict();
 
@@ -159,4 +229,6 @@ export type ConversationListQuery =
   >;
 
 export type CitationDto =
-  z.infer<typeof citationSchema>;
+  z.infer<
+    typeof citationSchema
+  >;

@@ -10,16 +10,8 @@ import {
 } from "lucide-react";
 
 import {
-  Button,
-} from "@/components/ui/button";
-
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  CreateConversationButton,
+} from "@/components/conversations/create-conversation-button";
 
 import {
   DeleteDocumentButton,
@@ -32,6 +24,18 @@ import {
 import {
   ReplaceDocumentForm,
 } from "@/components/documents/replace-document-form";
+
+import {
+  Button,
+} from "@/components/ui/button";
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 import {
   formatBytes,
@@ -118,6 +122,12 @@ export function DocumentDetail({
   const document =
     query.data;
 
+  const canStartConversation =
+    document.status !==
+      "DELETING" &&
+    document.status !==
+      "DELETED";
+
   return (
     <div className="space-y-8">
       <div className="space-y-4">
@@ -161,17 +171,31 @@ export function DocumentDetail({
             </p>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void query.refetch();
-            }}
-          >
-            <RefreshCw className="size-4" />
+          <div className="flex flex-wrap gap-2">
+            <CreateConversationButton
+              documentId={
+                document.id
+              }
+              documentName={
+                document.name
+              }
+              disabled={
+                !canStartConversation
+              }
+            />
 
-            Refresh
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void query.refetch();
+              }}
+            >
+              <RefreshCw className="size-4" />
+
+              Refresh
+            </Button>
+          </div>
         </div>
       </div>
 
