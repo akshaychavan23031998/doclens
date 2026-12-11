@@ -1,20 +1,77 @@
-import { env } from "./config/env.js";
-import { logger } from "./lib/logger.js";
-import { createApp } from "./app.js";
+import {
+  prisma,
+} from "@doclens/database";
 
-const app = createApp();
+import {
+  env,
+} from "./config/env.js";
 
-const server = app.listen(env.PORT, () => {
-  logger.info(
-    {
-      port: env.PORT,
-      environment: env.NODE_ENV,
+import {
+  logger,
+} from "./lib/logger.js";
+
+import {
+  createApp,
+} from "./app.js";
+
+const app =
+  createApp();
+
+const server =
+  app.listen(
+    env.PORT,
+    () => {
+      logger.info(
+        {
+          port:
+            env.PORT,
+
+          environment:
+            env.NODE_ENV,
+        },
+        "DocLens API started",
+      );
     },
-    "DocLens API started",
   );
-});
 
-function shutdown(signal: string): void {
+let shutdownStarted =
+  false;
+
+async function disconnectDatabase(): Promise<void> {
+  try {
+    await prisma.$disconnect();
+
+    logger.info(
+      "Database connection closed",
+    );
+  } catch (
+    error
+  ) {
+    logger.error(
+      {
+        err:
+          error,
+      },
+      "Failed to close database connection cleanly",
+    );
+
+    process.exitCode =
+      1;
+  }
+}
+
+function shutdown(
+  signal: string,
+): void {
+  if (
+    shutdownStarted
+  ) {
+    return;
+  }
+
+  shutdownStarted =
+    true;
+
   logger.info(
     {
       signal,
@@ -22,29 +79,58 @@ function shutdown(signal: string): void {
     "Shutting down DocLens API",
   );
 
-  server.close((error) => {
-    if (error) {
-      logger.error(
-        {
-          err: error,
-        },
-        "Failed to close HTTP server cleanly",
+  server.close(
+    async (
+      error,
+    ) => {
+      if (
+        error
+      ) {
+        logger.error(
+          {
+            err:
+              error,
+          },
+          "Failed to close HTTP server cleanly",
+        );
+
+        process.exitCode =
+          1;
+      }
+
+      await disconnectDatabase();
+
+      if (
+        error
+      ) {
+        return;
+      }
+
+      logger.info(
+        "DocLens API stopped",
       );
 
-      process.exitCode = 1;
-      return;
-    }
-
-    logger.info("DocLens API stopped");
-
-    process.exitCode = 0;
-  });
+      process.exitCode =
+        process.exitCode ??
+        0;
+    },
+  );
 }
 
-process.on("SIGTERM", () => {
-  shutdown("SIGTERM");
-});
+process.on(
+  "SIGTERM",
+  () => {
+    shutdown(
+      "SIGTERM",
+    );
+  },
+);
 
-process.on("SIGINT", () => {
-  shutdown("SIGINT");
-});
+process.on(
+  "SIGINT",
+  () => {
+    shutdown(
+      "SIGINT",
+    );
+  },
+);

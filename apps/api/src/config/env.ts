@@ -61,6 +61,7 @@ const envSchema = z
 
     CORS_ORIGIN: z
       .string()
+      .url()
       .default(
         "http://localhost:3000",
       ),
@@ -256,6 +257,46 @@ const envSchema = z
               `${key} is required in production`,
           });
         }
+      }
+
+      let corsUrl:
+        URL | null =
+          null;
+
+      try {
+        corsUrl =
+          new URL(
+            value.CORS_ORIGIN,
+          );
+      } catch {
+        /*
+         * The field-level URL validation will
+         * report the malformed value.
+         */
+      }
+
+      if (
+        corsUrl &&
+        (
+          corsUrl.hostname ===
+            "localhost" ||
+          corsUrl.hostname ===
+            "127.0.0.1" ||
+          corsUrl.hostname ===
+            "::1"
+        )
+      ) {
+        ctx.addIssue({
+          code:
+            "custom",
+
+          path: [
+            "CORS_ORIGIN",
+          ],
+
+          message:
+            "CORS_ORIGIN must use the deployed frontend origin in production",
+        });
       }
     },
   );

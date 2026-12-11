@@ -15,6 +15,7 @@
     "lint": "pnpm --recursive --if-present lint",
     "typecheck": "pnpm --recursive --if-present typecheck",
     "test": "pnpm --recursive --if-present test",
+    "db:migrate:deploy": "pnpm --filter @doclens/database prisma:migrate:deploy",
     "format": "pnpm --recursive --if-present format",
     "format:check": "pnpm --recursive --if-present format:check"
   }
