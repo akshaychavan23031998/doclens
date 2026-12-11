@@ -1,19 +1,10 @@
 import {
-  FileText,
-  MessageSquare,
-  Upload,
-} from "lucide-react";
+  DocumentList,
+} from "@/components/documents/document-list";
 
 import {
-  CurrentUserCard,
-} from "@/components/dashboard/current-user-card";
-
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  DocumentUploadCard,
+} from "@/components/documents/document-upload-card";
 
 export default function AppPage() {
   return (
@@ -28,60 +19,19 @@ export default function AppPage() {
         </h1>
 
         <p className="mt-2 max-w-2xl text-muted-foreground">
-          The frontend foundation is connected.
-          Document upload and management arrive
-          in the next frontend phase.
+          Upload private PDFs, track
+          their lifecycle and manage
+          document versions.
         </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <Upload className="size-5" />
+      <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <div>
+          <DocumentUploadCard />
+        </div>
 
-            <CardTitle className="text-base">
-              Upload
-            </CardTitle>
-          </CardHeader>
-
-          <CardContent className="text-sm text-muted-foreground">
-            Private signed PDF upload workflow
-            comes next.
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <FileText className="size-5" />
-
-            <CardTitle className="text-base">
-              Documents
-            </CardTitle>
-          </CardHeader>
-
-          <CardContent className="text-sm text-muted-foreground">
-            List, version, replace and delete
-            document workflows come next.
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <MessageSquare className="size-5" />
-
-            <CardTitle className="text-base">
-              Conversations
-            </CardTitle>
-          </CardHeader>
-
-          <CardContent className="text-sm text-muted-foreground">
-            Chat UI and citation rendering arrive
-            in frontend phase three.
-          </CardContent>
-        </Card>
+        <DocumentList />
       </div>
-
-      <CurrentUserCard />
     </div>
   );
 }

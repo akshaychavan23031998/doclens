@@ -86,11 +86,10 @@ async function getAccessToken(): Promise<string> {
   return accessToken;
 }
 
-export async function apiRequest<T>(
+async function performRequest(
   path: string,
-  schema: ZodType<T>,
-  init: RequestInit = {},
-): Promise<T> {
+  init: RequestInit,
+): Promise<Response> {
   const accessToken =
     await getAccessToken();
 
@@ -105,9 +104,7 @@ export async function apiRequest<T>(
   if (
     init.body !== undefined &&
     !(init.body instanceof FormData) &&
-    !headers.has(
-      "Content-Type",
-    )
+    !headers.has("Content-Type")
   ) {
     headers.set(
       "Content-Type",
@@ -115,15 +112,18 @@ export async function apiRequest<T>(
     );
   }
 
-  const response =
-    await fetch(
-      createApiUrl(path),
-      {
-        ...init,
-        headers,
-      },
-    );
+  return fetch(
+    createApiUrl(path),
+    {
+      ...init,
+      headers,
+    },
+  );
+}
 
+async function parseApiError(
+  response: Response,
+): Promise<never> {
   const isJson =
     response.headers
       .get("content-type")
@@ -136,30 +136,66 @@ export async function apiRequest<T>(
       ? await response.json()
       : null;
 
-  if (!response.ok) {
-    const parsedError =
-      apiErrorResponseSchema.safeParse(
-        body,
-      );
+  const parsedError =
+    apiErrorResponseSchema.safeParse(
+      body,
+    );
 
-    if (parsedError.success) {
-      throw new ApiClientError(
-        response.status,
-        parsedError.data.error,
-      );
-    }
-
+  if (parsedError.success) {
     throw new ApiClientError(
       response.status,
-      {
-        code:
-          "UNEXPECTED_API_ERROR",
-
-        message:
-          "The API returned an unexpected error response",
-      },
+      parsedError.data.error,
     );
   }
 
+  throw new ApiClientError(
+    response.status,
+    {
+      code:
+        "UNEXPECTED_API_ERROR",
+
+      message:
+        "The API returned an unexpected error response",
+    },
+  );
+}
+
+export async function apiRequest<T>(
+  path: string,
+  schema: ZodType<T>,
+  init: RequestInit = {},
+): Promise<T> {
+  const response =
+    await performRequest(
+      path,
+      init,
+    );
+
+  if (!response.ok) {
+    return parseApiError(
+      response,
+    );
+  }
+
+  const body: unknown =
+    await response.json();
+
   return schema.parse(body);
+}
+
+export async function apiRequestVoid(
+  path: string,
+  init: RequestInit = {},
+): Promise<void> {
+  const response =
+    await performRequest(
+      path,
+      init,
+    );
+
+  if (!response.ok) {
+    return parseApiError(
+      response,
+    );
+  }
 }
