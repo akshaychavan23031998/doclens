@@ -9,7 +9,11 @@ config({
 const envSchema = z
   .object({
     NODE_ENV: z
-      .enum(["development", "test", "production"])
+      .enum([
+        "development",
+        "test",
+        "production",
+      ])
       .default("development"),
 
     PORT: z.coerce
@@ -46,6 +50,16 @@ const envSchema = z
       .string()
       .min(1)
       .optional(),
+
+    SUPABASE_SECRET_KEY: z
+      .string()
+      .min(1)
+      .optional(),
+
+    SUPABASE_DOCUMENTS_BUCKET: z
+      .string()
+      .min(1)
+      .default("documents"),
   })
   .passthrough()
   .superRefine((value, ctx) => {
@@ -53,26 +67,25 @@ const envSchema = z
       return;
     }
 
-    if (!value.SUPABASE_URL) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["SUPABASE_URL"],
-        message:
-          "SUPABASE_URL is required in production",
-      });
-    }
+    const requiredKeys = [
+      "SUPABASE_URL",
+      "SUPABASE_PUBLISHABLE_KEY",
+      "SUPABASE_SECRET_KEY",
+    ] as const;
 
-    if (!value.SUPABASE_PUBLISHABLE_KEY) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["SUPABASE_PUBLISHABLE_KEY"],
-        message:
-          "SUPABASE_PUBLISHABLE_KEY is required in production",
-      });
+    for (const key of requiredKeys) {
+      if (!value[key]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: `${key} is required in production`,
+        });
+      }
     }
   });
 
-const result = envSchema.safeParse(process.env);
+const result =
+  envSchema.safeParse(process.env);
 
 if (!result.success) {
   console.error(

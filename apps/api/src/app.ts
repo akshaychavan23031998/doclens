@@ -12,6 +12,7 @@ import {
 } from "./middleware/error-handler.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { documentRouter } from "./modules/documents/document.routes.js";
 import { openApiSpec } from "./openapi/spec.js";
 import { healthRouter } from "./routes/health.routes.js";
 
@@ -58,6 +59,11 @@ export function createApp() {
   app.use(healthRouter);
 
   app.use(authRouter);
+
+  app.use(
+    "/api/v1/documents",
+    documentRouter,
+  );
 
   app.get("/openapi.json", (_req, res) => {
     res.json(openApiSpec);

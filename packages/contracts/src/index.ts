@@ -9,6 +9,31 @@ export type {
 } from "./auth.js";
 
 export {
+  MAX_DOCUMENT_SIZE_BYTES,
+  createDocumentUploadRequestSchema,
+  createDocumentUploadResponseSchema,
+  documentListQuerySchema,
+  documentListResponseSchema,
+  documentResponseSchema,
+  documentSchema,
+  documentStatusSchema,
+  documentVersionSchema,
+  documentVersionStatusSchema,
+  replaceDocumentUploadRequestSchema,
+  sha256Schema,
+  signedUploadSchema,
+} from "./documents.js";
+
+export type {
+  CreateDocumentUploadRequest,
+  DocumentDto,
+  DocumentListQuery,
+  DocumentVersionDto,
+  ReplaceDocumentUploadRequest,
+  SignedUpload,
+} from "./documents.js";
+
+export {
   apiErrorResponseSchema,
   apiErrorSchema,
   isoDateTimeSchema,
