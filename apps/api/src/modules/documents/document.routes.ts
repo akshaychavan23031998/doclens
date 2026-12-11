@@ -1,41 +1,58 @@
 import { Router } from "express";
 
-import { authMiddleware } from "../auth/auth.middleware.js";
+import {
+  mutationRateLimiter,
+} from "../../middleware/rate-limit.js";
+import {
+  authMiddleware,
+} from "../auth/auth.middleware.js";
 import {
   documentController,
 } from "./document.controller.js";
 
-export const documentRouter = Router();
+export const documentRouter =
+  Router();
 
-documentRouter.use(authMiddleware);
+documentRouter.use(
+  authMiddleware,
+);
 
 documentRouter.post(
   "/upload-requests",
-  documentController.createUploadRequest,
+  mutationRateLimiter,
+  documentController
+    .createUploadRequest,
 );
 
 documentRouter.get(
   "/",
-  documentController.listDocuments,
+  documentController
+    .listDocuments,
 );
 
 documentRouter.get(
   "/:documentId",
-  documentController.getDocument,
+  documentController
+    .getDocument,
 );
 
 documentRouter.post(
   "/:documentId/versions/upload-requests",
+  mutationRateLimiter,
   documentController
     .createReplacementUploadRequest,
 );
 
 documentRouter.post(
   "/:documentId/versions/:versionId/confirm-upload",
-  documentController.confirmUpload,
+  mutationRateLimiter,
+  documentController
+    .confirmUpload,
 );
 
 documentRouter.delete(
   "/:documentId",
-  documentController.deleteDocument,
+  mutationRateLimiter,
+  documentController
+    .deleteDocument,
 );

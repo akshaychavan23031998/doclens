@@ -41,6 +41,31 @@ const envSchema = z
       .string()
       .default("http://localhost:3000"),
 
+    TRUST_PROXY_HOPS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(5)
+      .default(0),
+
+    API_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(15 * 60 * 1000),
+
+    API_RATE_LIMIT_MAX: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(300),
+
+    MUTATION_RATE_LIMIT_MAX: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60),
+
     SUPABASE_URL: z
       .string()
       .url()

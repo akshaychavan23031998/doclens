@@ -10,17 +10,37 @@ import {
   errorHandler,
   notFoundHandler,
 } from "./middleware/error-handler.js";
-import { requestIdMiddleware } from "./middleware/request-id.js";
-import { authRouter } from "./modules/auth/auth.routes.js";
-import { conversationRouter } from "./modules/conversations/conversation.routes.js";
-import { documentRouter } from "./modules/documents/document.routes.js";
+import {
+  apiRateLimiter,
+} from "./middleware/rate-limit.js";
+import {
+  requestIdMiddleware,
+} from "./middleware/request-id.js";
+import {
+  authRouter,
+} from "./modules/auth/auth.routes.js";
+import {
+  conversationRouter,
+} from "./modules/conversations/conversation.routes.js";
+import {
+  documentRouter,
+} from "./modules/documents/document.routes.js";
 import { openApiSpec } from "./openapi/spec.js";
-import { healthRouter } from "./routes/health.routes.js";
+import {
+  healthRouter,
+} from "./routes/health.routes.js";
 
 export function createApp() {
   const app = express();
 
   app.disable("x-powered-by");
+
+  if (env.TRUST_PROXY_HOPS > 0) {
+    app.set(
+      "trust proxy",
+      env.TRUST_PROXY_HOPS,
+    );
+  }
 
   app.use(helmet());
 
@@ -28,6 +48,27 @@ export function createApp() {
     cors({
       origin: env.CORS_ORIGIN,
       credentials: true,
+    }),
+  );
+
+  /*
+   * Request IDs and request logging intentionally
+   * run before body parsing.
+   *
+   * This ensures malformed JSON and oversized
+   * payload errors still receive a request ID
+   * and are logged consistently.
+   */
+  app.use(requestIdMiddleware);
+
+  app.use(
+    pinoHttp({
+      logger,
+
+      genReqId: (_req, res) =>
+        (res.locals["requestId"] as
+          | string
+          | undefined) ?? "unknown",
     }),
   );
 
@@ -44,20 +85,20 @@ export function createApp() {
     }),
   );
 
-  app.use(requestIdMiddleware);
-
-  app.use(
-    pinoHttp({
-      logger,
-
-      genReqId: (_req, res) =>
-        (res.locals["requestId"] as
-          | string
-          | undefined) ?? "unknown",
-    }),
-  );
-
+  /*
+   * Health checks remain outside the API
+   * rate limiter so infrastructure probes
+   * do not consume user API capacity.
+   */
   app.use(healthRouter);
+
+  /*
+   * Rate-limit application API traffic.
+   */
+  app.use(
+    "/api/v1",
+    apiRateLimiter,
+  );
 
   app.use(authRouter);
 
@@ -71,9 +112,12 @@ export function createApp() {
     conversationRouter,
   );
 
-  app.get("/openapi.json", (_req, res) => {
-    res.json(openApiSpec);
-  });
+  app.get(
+    "/openapi.json",
+    (_req, res) => {
+      res.json(openApiSpec);
+    },
+  );
 
   app.use(
     "/docs",

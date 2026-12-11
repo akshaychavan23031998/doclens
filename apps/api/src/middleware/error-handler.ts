@@ -27,6 +27,52 @@ export class AppError extends Error {
   }
 }
 
+interface BodyParserError extends Error {
+  status?: number;
+  type?: string;
+}
+
+function isBodyParserError(
+  error: unknown,
+): error is BodyParserError {
+  return error instanceof Error;
+}
+
+function mapBodyParserError(
+  error: unknown,
+): AppError | null {
+  if (!isBodyParserError(error)) {
+    return null;
+  }
+
+  if (
+    error.type === "entity.too.large" ||
+    error.status === 413
+  ) {
+    return new AppError(
+      413,
+      "PAYLOAD_TOO_LARGE",
+      "Request payload is too large",
+    );
+  }
+
+  if (
+    error.type === "entity.parse.failed" ||
+    (
+      error instanceof SyntaxError &&
+      error.status === 400
+    )
+  ) {
+    return new AppError(
+      400,
+      "INVALID_JSON",
+      "Request body contains invalid JSON",
+    );
+  }
+
+  return null;
+}
+
 export function notFoundHandler(
   req: Request,
   _res: Response,
@@ -47,32 +93,48 @@ export const errorHandler: ErrorRequestHandler = (
   res,
   _next,
 ): void => {
-  const requestId = res.locals["requestId"] as string | undefined;
+  const requestId =
+    res.locals["requestId"] as
+      | string
+      | undefined;
 
-  if (error instanceof AppError) {
+  const normalizedError =
+    error instanceof AppError
+      ? error
+      : mapBodyParserError(error);
+
+  if (normalizedError) {
     logger.warn(
       {
         requestId,
         method: req.method,
         path: req.originalUrl,
-        statusCode: error.statusCode,
-        errorCode: error.code,
+        statusCode:
+          normalizedError.statusCode,
+        errorCode:
+          normalizedError.code,
       },
-      error.message,
+      normalizedError.message,
     );
 
-    res.status(error.statusCode).json({
-      error: {
-        code: error.code,
-        message: error.message,
-        requestId,
-        ...(error.details === undefined
-          ? {}
-          : {
-              details: error.details,
-            }),
-      },
-    });
+    res
+      .status(normalizedError.statusCode)
+      .json({
+        error: {
+          code: normalizedError.code,
+          message:
+            normalizedError.message,
+          requestId,
+
+          ...(normalizedError.details ===
+          undefined
+            ? {}
+            : {
+                details:
+                  normalizedError.details,
+              }),
+        },
+      });
 
     return;
   }
@@ -90,7 +152,8 @@ export const errorHandler: ErrorRequestHandler = (
   res.status(500).json({
     error: {
       code: "INTERNAL_SERVER_ERROR",
-      message: "An unexpected error occurred",
+      message:
+        "An unexpected error occurred",
       requestId,
     },
   });

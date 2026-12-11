@@ -1,6 +1,11 @@
 import { Router } from "express";
 
-import { authMiddleware } from "../auth/auth.middleware.js";
+import {
+  mutationRateLimiter,
+} from "../../middleware/rate-limit.js";
+import {
+  authMiddleware,
+} from "../auth/auth.middleware.js";
 import {
   conversationController,
 } from "./conversation.controller.js";
@@ -14,6 +19,7 @@ conversationRouter.use(
 
 conversationRouter.post(
   "/",
+  mutationRateLimiter,
   conversationController
     .createConversation,
 );
@@ -32,12 +38,14 @@ conversationRouter.get(
 
 conversationRouter.post(
   "/:conversationId/messages",
+  mutationRateLimiter,
   conversationController
     .appendUserMessage,
 );
 
 conversationRouter.delete(
   "/:conversationId",
+  mutationRateLimiter,
   conversationController
     .deleteConversation,
 );
