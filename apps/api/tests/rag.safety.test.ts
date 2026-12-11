@@ -31,6 +31,9 @@ const versionId =
 const chunkId =
   "55555555-5555-4555-8555-555555555555";
 
+const replyToMessageId =
+  "66666666-6666-4666-8666-666666666666";
+
 const ABSTAIN_MESSAGE =
   "I couldn't find enough evidence in the active document to answer that reliably.";
 
@@ -160,6 +163,7 @@ describe(
           tenant,
           conversationId,
           "What is the approved operating budget?",
+          replyToMessageId,
         );
 
         expect(
@@ -174,6 +178,8 @@ describe(
 
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations:
               [],
@@ -214,6 +220,7 @@ describe(
           tenant,
           conversationId,
           "What is the approved operating budget?",
+          replyToMessageId,
         );
 
         expect(
@@ -228,6 +235,8 @@ describe(
 
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations:
               [],
@@ -272,6 +281,7 @@ describe(
           tenant,
           conversationId,
           "What is the approved operating budget?",
+          replyToMessageId,
         );
 
         expect(
@@ -286,6 +296,8 @@ describe(
 
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations: [
               {
@@ -326,6 +338,7 @@ describe(
           tenant,
           conversationId,
           "Tell me something not present in the document.",
+          replyToMessageId,
         );
 
         expect(
@@ -345,6 +358,8 @@ describe(
 
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations:
               [],

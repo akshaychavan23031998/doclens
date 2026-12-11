@@ -34,6 +34,9 @@ const firstChunkId =
 const secondChunkId =
   "66666666-6666-4666-8666-666666666666";
 
+const replyToMessageId =
+  "77777777-7777-4777-8777-777777777777";
+
 function createDependencies() {
   return {
     retrieveEvidence:
@@ -171,6 +174,7 @@ describe(
           tenant,
           conversationId,
           "What is the CEO's favorite food?",
+          replyToMessageId,
         );
 
         expect(
@@ -187,6 +191,8 @@ describe(
           expect.objectContaining({
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations:
               [],
@@ -229,6 +235,7 @@ describe(
           tenant,
           conversationId,
           "How did the business perform?",
+          replyToMessageId,
         );
 
         expect(
@@ -243,6 +250,8 @@ describe(
 
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations: [
               {
@@ -299,6 +308,7 @@ describe(
           tenant,
           conversationId,
           "Question",
+          replyToMessageId,
         );
 
         expect(
@@ -310,6 +320,8 @@ describe(
           expect.objectContaining({
             expectedActiveVersionId:
               versionId,
+
+            replyToMessageId,
 
             citations:
               [],
@@ -350,6 +362,7 @@ describe(
           tenant,
           conversationId,
           "Unsupported question",
+          replyToMessageId,
         );
 
         expect(
@@ -361,6 +374,8 @@ describe(
           expect.objectContaining({
             content:
               "I couldn't find enough evidence in the active document to answer that reliably.",
+
+            replyToMessageId,
 
             citations:
               [],
@@ -404,6 +419,7 @@ describe(
           tenant,
           conversationId,
           "What happened to revenue?",
+          replyToMessageId,
         );
 
         const persistenceInput =
@@ -411,6 +427,13 @@ describe(
             .appendAssistantMessage
             .mock
             .calls[0]?.[2];
+
+        expect(
+          persistenceInput
+            ?.replyToMessageId,
+        ).toBe(
+          replyToMessageId,
+        );
 
         expect(
           persistenceInput

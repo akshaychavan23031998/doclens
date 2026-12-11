@@ -1,12 +1,19 @@
 export interface AssistantCitationInput {
-  chunkId: string;
-  quote: string;
+  chunkId:
+    string;
+
+  quote:
+    string;
 }
 
 export interface AppendAssistantMessageInput {
-  content: string;
+  content:
+    string;
 
   expectedActiveVersionId:
+    string;
+
+  replyToMessageId:
     string;
 
   citations:

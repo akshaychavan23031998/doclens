@@ -16,6 +16,7 @@ import {
 import {
   ConversationDocumentChangedError,
   ConversationDocumentNotFoundError,
+  ConversationIdempotencyConflictError,
   ConversationNotFoundError,
   InvalidAssistantCitationError,
 } from "./conversation.errors.js";
@@ -23,6 +24,33 @@ import {
 import type {
   AppendAssistantMessageInput,
 } from "./conversation.types.js";
+
+const messageWithCitationsInclude = {
+  citations: {
+    orderBy: {
+      createdAt:
+        "asc" as const,
+    },
+
+    include: {
+      chunk: {
+        select: {
+          pageNumber:
+            true,
+        },
+      },
+    },
+  },
+};
+
+const idempotentUserMessageInclude = {
+  ...messageWithCitationsInclude,
+
+  reply: {
+    include:
+      messageWithCitationsInclude,
+  },
+};
 
 const conversationSummaryInclude = {
   document: {
@@ -72,29 +100,34 @@ const conversationDetailInclude = {
         "asc" as const,
     },
 
-    include: {
-      citations: {
-        orderBy: {
-          createdAt:
-            "asc" as const,
-        },
-
-        include: {
-          chunk: {
-            select: {
-              pageNumber:
-                true,
-            },
-          },
-        },
-      },
-    },
+    include:
+      messageWithCitationsInclude,
   },
 };
 
 interface LockedDocumentRow {
   id: string;
   activeVersionId: string;
+}
+
+function assertIdempotentUserMessage(
+  message: {
+    role:
+      MessageRole;
+
+    content:
+      string;
+  },
+  content: string,
+): void {
+  if (
+    message.role !==
+      MessageRole.USER ||
+    message.content !==
+      content
+  ) {
+    throw new ConversationIdempotencyConflictError();
+  }
 }
 
 export async function createConversationForTenant(
@@ -196,6 +229,7 @@ export async function listConversationsForTenant(
         },
 
         skip,
+
         take:
           limit,
       }),
@@ -292,18 +326,8 @@ export async function appendUserMessage(
             content,
           },
 
-          include: {
-            citations: {
-              include: {
-                chunk: {
-                  select: {
-                    pageNumber:
-                      true,
-                  },
-                },
-              },
-            },
-          },
+          include:
+            messageWithCitationsInclude,
         });
 
       await tx.conversation.update({
@@ -328,6 +352,151 @@ export async function appendUserMessage(
       });
 
       return message;
+    },
+  );
+}
+
+export async function getOrCreateUserMessageForRequest(
+  tenant: TenantContext,
+  conversationId: string,
+  content: string,
+  fallbackTitle: string,
+  clientRequestId: string,
+) {
+  return prisma.$transaction(
+    async (
+      tx,
+    ) => {
+      const conversation =
+        await tx.conversation.findFirst({
+          where: {
+            id:
+              conversationId,
+
+            ...tenantWhere(
+              tenant,
+            ),
+
+            deletedAt:
+              null,
+          },
+
+          select: {
+            id:
+              true,
+
+            title:
+              true,
+          },
+        });
+
+      if (
+        !conversation
+      ) {
+        throw new ConversationNotFoundError();
+      }
+
+      const existingMessage =
+        await tx.message.findUnique({
+          where: {
+            conversationId_clientRequestId: {
+              conversationId,
+
+              clientRequestId,
+            },
+          },
+
+          include:
+            idempotentUserMessageInclude,
+        });
+
+      if (
+        existingMessage
+      ) {
+        assertIdempotentUserMessage(
+          existingMessage,
+          content,
+        );
+
+        return {
+          userMessage:
+            existingMessage,
+
+          assistantMessage:
+            existingMessage.reply,
+        };
+      }
+
+      /*
+       * The compound unique constraint on
+       * (conversationId, clientRequestId)
+       * is the final concurrency guard.
+       *
+       * Two near-simultaneous requests may both
+       * reach this upsert after seeing no row.
+       * PostgreSQL still guarantees only one USER
+       * message exists for the request ID.
+       */
+      const userMessage =
+        await tx.message.upsert({
+          where: {
+            conversationId_clientRequestId: {
+              conversationId,
+
+              clientRequestId,
+            },
+          },
+
+          update:
+            {},
+
+          create: {
+            conversationId,
+
+            role:
+              MessageRole.USER,
+
+            content,
+
+            clientRequestId,
+          },
+
+          include:
+            idempotentUserMessageInclude,
+        });
+
+      assertIdempotentUserMessage(
+        userMessage,
+        content,
+      );
+
+      await tx.conversation.update({
+        where: {
+          id:
+            conversationId,
+        },
+
+        data: {
+          updatedAt:
+            new Date(),
+
+          ...(
+            conversation.title
+              ? {}
+              : {
+                  title:
+                    fallbackTitle,
+                }
+          ),
+        },
+      });
+
+      return {
+        userMessage,
+
+        assistantMessage:
+          userMessage.reply,
+      };
     },
   );
 }
@@ -368,6 +537,57 @@ export async function appendAssistantMessage(
         !conversation
       ) {
         throw new ConversationNotFoundError();
+      }
+
+      /*
+       * The assistant reply must belong to a USER
+       * message inside this exact tenant-owned
+       * conversation.
+       */
+      const userMessage =
+        await tx.message.findFirst({
+          where: {
+            id:
+              input.replyToMessageId,
+
+            conversationId,
+
+            role:
+              MessageRole.USER,
+          },
+
+          select: {
+            id:
+              true,
+          },
+        });
+
+      if (
+        !userMessage
+      ) {
+        throw new ConversationIdempotencyConflictError();
+      }
+
+      /*
+       * If this exact request already completed,
+       * return the persisted assistant instead of
+       * generating or inserting another reply.
+       */
+      const existingAssistant =
+        await tx.message.findUnique({
+          where: {
+            replyToMessageId:
+              input.replyToMessageId,
+          },
+
+          include:
+            messageWithCitationsInclude,
+        });
+
+      if (
+        existingAssistant
+      ) {
+        return existingAssistant;
       }
 
       /*
@@ -500,9 +720,24 @@ export async function appendAssistantMessage(
         }
       }
 
+      /*
+       * replyToMessageId is unique.
+       *
+       * If two retries reach this point together,
+       * the upsert guarantees only one ASSISTANT
+       * reply is stored for the USER message.
+       */
       const message =
-        await tx.message.create({
-          data: {
+        await tx.message.upsert({
+          where: {
+            replyToMessageId:
+              input.replyToMessageId,
+          },
+
+          update:
+            {},
+
+          create: {
             conversationId,
 
             role:
@@ -510,6 +745,9 @@ export async function appendAssistantMessage(
 
             content:
               input.content,
+
+            replyToMessageId:
+              input.replyToMessageId,
 
             citations:
               citationChunkIds.length ===
@@ -532,23 +770,8 @@ export async function appendAssistantMessage(
                   },
           },
 
-          include: {
-            citations: {
-              orderBy: {
-                createdAt:
-                  "asc",
-              },
-
-              include: {
-                chunk: {
-                  select: {
-                    pageNumber:
-                      true,
-                  },
-                },
-              },
-            },
-          },
+          include:
+            messageWithCitationsInclude,
         });
 
       await tx.conversation.update({

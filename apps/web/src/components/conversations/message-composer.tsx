@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import {
+  useRef,
   useState,
 } from "react";
 
@@ -29,6 +30,14 @@ interface MessageComposerProps {
     boolean;
 
   disabledReason?:
+    string;
+}
+
+interface PendingSubmission {
+  clientRequestId:
+    string;
+
+  content:
     string;
 }
 
@@ -55,6 +64,13 @@ export function MessageComposer({
       null,
     );
 
+  const pendingSubmission =
+    useRef<
+      PendingSubmission | null
+    >(
+      null,
+    );
+
   const mutation =
     useAppendMessageMutation();
 
@@ -64,6 +80,33 @@ export function MessageComposer({
   const isDisabled =
     disabled ||
     mutation.isPending;
+
+  function getClientRequestId(
+    submissionContent:
+      string,
+  ): string {
+    const pending =
+      pendingSubmission.current;
+
+    if (
+      pending &&
+      pending.content ===
+        submissionContent
+    ) {
+      return pending.clientRequestId;
+    }
+
+    const clientRequestId =
+      crypto.randomUUID();
+
+    pendingSubmission.current = {
+      clientRequestId,
+      content:
+        submissionContent,
+    };
+
+    return clientRequestId;
+  }
 
   async function submitMessage() {
     setError(
@@ -88,13 +131,26 @@ export function MessageComposer({
       return;
     }
 
+    const submissionContent =
+      trimmed;
+
+    const clientRequestId =
+      getClientRequestId(
+        submissionContent,
+      );
+
     try {
       await mutation.mutateAsync({
         conversationId,
 
         content:
-          trimmed,
+          submissionContent,
+
+        clientRequestId,
       });
+
+      pendingSubmission.current =
+        null;
 
       setContent(
         "",
@@ -102,6 +158,13 @@ export function MessageComposer({
     } catch (
       mutationError
     ) {
+      /*
+       * Keep pendingSubmission untouched.
+       *
+       * Retrying the same text therefore sends the
+       * same clientRequestId and lets the backend
+       * reuse the persisted USER message.
+       */
       setError(
         mutationError instanceof
           Error
@@ -155,11 +218,15 @@ export function MessageComposer({
             className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
             onChange={(
               event,
-            ) =>
+            ) => {
               setContent(
                 event.target.value,
-              )
-            }
+              );
+
+              setError(
+                null,
+              );
+            }}
             onKeyDown={
               handleKeyDown
             }

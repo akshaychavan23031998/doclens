@@ -25,10 +25,20 @@ import {
   ConversationController,
 } from "../src/modules/conversations/conversation.controller.js";
 
+import {
+  ConversationIdempotencyConflictError,
+} from "../src/modules/conversations/conversation.errors.js";
+
 const tenant = {
   ownerId:
     "11111111-1111-4111-8111-111111111111",
 };
+
+const conversationId =
+  "33333333-3333-4333-8333-333333333333";
+
+const clientRequestId =
+  "66666666-6666-4666-8666-666666666666";
 
 function createTestApp() {
   const service = {
@@ -173,11 +183,13 @@ describe(
             app,
           )
             .post(
-              "/conversations/33333333-3333-4333-8333-333333333333/messages",
+              `/conversations/${conversationId}/messages`,
             )
             .send({
               content:
                 "   ",
+
+              clientRequestId,
             });
 
         expect(
@@ -185,6 +197,49 @@ describe(
         ).toBe(
           400,
         );
+
+        expect(
+          service
+            .appendUserMessageAndAnswer,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    it(
+      "rejects a missing client request ID",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
+
+        const response =
+          await request(
+            app,
+          )
+            .post(
+              `/conversations/${conversationId}/messages`,
+            )
+            .send({
+              content:
+                "What is revenue?",
+            });
+
+        expect(
+          response.status,
+        ).toBe(
+          400,
+        );
+
+        expect(
+          response.body,
+        ).toMatchObject({
+          error: {
+            code:
+              "VALIDATION_ERROR",
+          },
+        });
 
         expect(
           service
@@ -245,11 +300,13 @@ describe(
             app,
           )
             .post(
-              "/conversations/33333333-3333-4333-8333-333333333333/messages",
+              `/conversations/${conversationId}/messages`,
             )
             .send({
               content:
                 "What is revenue?",
+
+              clientRequestId,
             });
 
         expect(
@@ -263,8 +320,9 @@ describe(
             .appendUserMessageAndAnswer,
         ).toHaveBeenCalledWith(
           tenant,
-          "33333333-3333-4333-8333-333333333333",
+          conversationId,
           "What is revenue?",
+          clientRequestId,
         );
 
         expect(
@@ -311,11 +369,13 @@ describe(
             app,
           )
             .post(
-              "/conversations/33333333-3333-4333-8333-333333333333/messages",
+              `/conversations/${conversationId}/messages`,
             )
             .send({
               content:
                 "What is revenue?",
+
+              clientRequestId,
             });
 
         expect(
@@ -347,6 +407,52 @@ describe(
         ).not.toHaveProperty(
           "details",
         );
+      },
+    );
+
+    it(
+      "returns 409 when a request ID is reused for different content",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
+
+        service
+          .appendUserMessageAndAnswer
+          .mockRejectedValue(
+            new ConversationIdempotencyConflictError(),
+          );
+
+        const response =
+          await request(
+            app,
+          )
+            .post(
+              `/conversations/${conversationId}/messages`,
+            )
+            .send({
+              content:
+                "Different question",
+
+              clientRequestId,
+            });
+
+        expect(
+          response.status,
+        ).toBe(
+          409,
+        );
+
+        expect(
+          response.body,
+        ).toMatchObject({
+          error: {
+            code:
+              "IDEMPOTENCY_CONFLICT",
+          },
+        });
       },
     );
 

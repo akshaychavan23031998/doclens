@@ -29,6 +29,7 @@ import {
 import {
   ConversationDocumentChangedError,
   ConversationDocumentNotFoundError,
+  ConversationIdempotencyConflictError,
   ConversationNotFoundError,
   InvalidAssistantCitationError,
 } from "./conversation.errors.js";
@@ -103,6 +104,17 @@ function mapConversationError(
       409,
       "INVALID_CITATION",
       error.message,
+    );
+  }
+
+  if (
+    error instanceof
+    ConversationIdempotencyConflictError
+  ) {
+    throw new AppError(
+      409,
+      "IDEMPOTENCY_CONFLICT",
+      "This request ID has already been used for a different chat message.",
     );
   }
 
@@ -288,6 +300,7 @@ export class ConversationController {
             ),
             conversationId.data,
             body.data.content,
+            body.data.clientRequestId,
           );
 
       res.status(

@@ -48,3 +48,15 @@ export class ConversationDocumentChangedError
       "ConversationDocumentChangedError";
   }
 }
+
+export class ConversationIdempotencyConflictError
+  extends Error {
+  public constructor() {
+    super(
+      "The request ID has already been used for a different chat message",
+    );
+
+    this.name =
+      "ConversationIdempotencyConflictError";
+  }
+}

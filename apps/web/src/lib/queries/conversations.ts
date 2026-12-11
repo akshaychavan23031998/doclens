@@ -165,6 +165,9 @@ interface AppendMessageVariables {
 
   content:
     string;
+
+  clientRequestId:
+    string;
 }
 
 function appendMessages(
@@ -229,6 +232,7 @@ export function useAppendMessageMutation() {
       async ({
         conversationId,
         content,
+        clientRequestId,
       }: AppendMessageVariables) => {
         const response =
           await apiRequest(
@@ -241,6 +245,7 @@ export function useAppendMessageMutation() {
               body:
                 JSON.stringify({
                   content,
+                  clientRequestId,
                 }),
             },
           );
@@ -291,10 +296,12 @@ export function useAppendMessageMutation() {
         variables,
       ) => {
         /*
-         * USER may already have been persisted
-         * before retrieval/generation failed.
+         * The USER message may already exist even
+         * when answer generation fails.
          *
-         * Refetch so UI reflects server truth.
+         * The caller retains clientRequestId so a
+         * retry reuses that USER message instead
+         * of creating a duplicate.
          */
         await queryClient.invalidateQueries({
           queryKey:

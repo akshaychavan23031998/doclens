@@ -25,7 +25,8 @@ export const messageRoleSchema =
 export const createConversationRequestSchema =
   z
     .object({
-      documentId: uuidSchema,
+      documentId:
+        uuidSchema,
 
       title: z
         .string()
@@ -48,13 +49,17 @@ export const createUserMessageRequestSchema =
         .max(
           MAX_CHAT_MESSAGE_LENGTH,
         ),
+
+      clientRequestId:
+        uuidSchema,
     })
     .strict();
 
 export const citationSchema =
   z
     .object({
-      id: uuidSchema,
+      id:
+        uuidSchema,
 
       chunkId:
         uuidSchema,
@@ -73,7 +78,8 @@ export const citationSchema =
 export const conversationMessageSchema =
   z
     .object({
-      id: uuidSchema,
+      id:
+        uuidSchema,
 
       role:
         messageRoleSchema,

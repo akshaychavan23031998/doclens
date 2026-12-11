@@ -5,6 +5,7 @@ import {
 import {
   DocumentStatus,
   DocumentVersionStatus,
+  MessageRole,
   prisma,
 } from "@doclens/database";
 
@@ -160,7 +161,9 @@ async function createReadyConversation(
     await prisma.conversation.create({
       data: {
         ownerId,
+
         documentId,
+
         title:
           "Annual Report Chat",
       },
@@ -174,6 +177,25 @@ async function createReadyConversation(
     conversationId:
       conversation.id,
   };
+}
+
+async function createUserMessage(
+  conversationId: string,
+) {
+  return prisma.message.create({
+    data: {
+      conversationId,
+
+      role:
+        MessageRole.USER,
+
+      content:
+        "What was the revenue?",
+
+      clientRequestId:
+        randomUUID(),
+    },
+  });
 }
 
 afterEach(
@@ -219,6 +241,11 @@ describe(
             tenant.ownerId,
           );
 
+        const userMessage =
+          await createUserMessage(
+            conversationId,
+          );
+
         const message =
           await appendAssistantMessage(
             tenant,
@@ -229,6 +256,9 @@ describe(
 
               expectedActiveVersionId:
                 versionId,
+
+              replyToMessageId:
+                userMessage.id,
 
               citations: [
                 {
@@ -248,6 +278,12 @@ describe(
         );
 
         expect(
+          message.replyToMessageId,
+        ).toBe(
+          userMessage.id,
+        );
+
+        expect(
           message.citations,
         ).toHaveLength(
           1,
@@ -258,6 +294,87 @@ describe(
             ?.chunk.pageNumber,
         ).toBe(
           4,
+        );
+      },
+    );
+
+    it(
+      "returns the existing assistant when the same user message is persisted again",
+      async () => {
+        const tenant =
+          await createUser();
+
+        const {
+          versionId,
+          chunkId,
+          conversationId,
+        } =
+          await createReadyConversation(
+            tenant.ownerId,
+          );
+
+        const userMessage =
+          await createUserMessage(
+            conversationId,
+          );
+
+        const input = {
+          content:
+            "Revenue increased to 120 million.",
+
+          expectedActiveVersionId:
+            versionId,
+
+          replyToMessageId:
+            userMessage.id,
+
+          citations: [
+            {
+              chunkId,
+
+              quote:
+                "Revenue increased to 120 million.",
+            },
+          ],
+        };
+
+        const first =
+          await appendAssistantMessage(
+            tenant,
+            conversationId,
+            input,
+          );
+
+        const second =
+          await appendAssistantMessage(
+            tenant,
+            conversationId,
+            input,
+          );
+
+        expect(
+          second.id,
+        ).toBe(
+          first.id,
+        );
+
+        const assistantCount =
+          await prisma.message.count({
+            where: {
+              conversationId,
+
+              role:
+                MessageRole.ASSISTANT,
+
+              replyToMessageId:
+                userMessage.id,
+            },
+          });
+
+        expect(
+          assistantCount,
+        ).toBe(
+          1,
         );
       },
     );
@@ -275,6 +392,11 @@ describe(
         } =
           await createReadyConversation(
             tenant.ownerId,
+          );
+
+        const userMessage =
+          await createUserMessage(
+            conversationId,
           );
 
         const replacementVersionId =
@@ -355,6 +477,9 @@ describe(
               expectedActiveVersionId:
                 versionId,
 
+              replyToMessageId:
+                userMessage.id,
+
               citations:
                 [],
             },
@@ -367,8 +492,9 @@ describe(
           await prisma.message.count({
             where: {
               conversationId,
+
               role:
-                "ASSISTANT",
+                MessageRole.ASSISTANT,
             },
           });
 

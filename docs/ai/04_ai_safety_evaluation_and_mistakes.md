@@ -24,6 +24,8 @@ citations come from trusted persisted chunks
 the model cannot invent database provenance
 weak evidence causes abstention
 automated tests never call live Gemini
+provider retries are bounded
+chat retries are idempotent
 ```
 
 The model is responsible for language generation.
@@ -36,6 +38,7 @@ which document it can access
 which version is active
 which database chunk IDs are valid
 which page number a citation came from
+whether a repeated HTTP request represents a new user turn
 ```
 
 Those decisions remain in application code and PostgreSQL.
@@ -44,7 +47,7 @@ Those decisions remain in application code and PostgreSQL.
 
 # 2. Threats Tested
 
-Phase 3 adds explicit regression coverage for:
+The regression suite includes explicit coverage for:
 
 ```text
 prompt injection inside PDFs
@@ -55,6 +58,12 @@ answers without citations
 unsupported questions
 table-style evidence
 provider access during automated tests
+transient Gemini provider failures
+retry exhaustion
+non-retryable provider failures
+duplicate chat submissions
+idempotency-key conflicts
+duplicate assistant persistence
 ```
 
 ---
@@ -170,7 +179,7 @@ expectedActiveVersionId
 
 and rechecks the active document version inside a transaction immediately before saving the answer.
 
-Phase 3 tests verify that a stale retrieval target returns no results after replacement activation.
+Regression tests verify that a stale retrieval target returns no results after replacement activation.
 
 ---
 
@@ -226,7 +235,7 @@ The displayed page number is also loaded from the persisted chunk record.
 
 # 9. Table Retrieval
 
-Phase 3 includes table-style evidence.
+The regression suite includes table-style evidence.
 
 Example:
 
@@ -442,7 +451,7 @@ Deterministic faithfulness = 100.0%
 
 # 17. Offline Evaluation Results
 
-Current Phase 3 offline evaluation:
+Current deterministic offline evaluation:
 
 | Metric | Result |
 | --- | ---: |
@@ -462,13 +471,13 @@ They are regression indicators, not claims about performance on every possible P
 
 ---
 
-# 18. Automated Safety Regression Status
+# 18. Automated Safety and Reliability Regression Status
 
-Final Phase 3 regression:
+After AI reliability hardening and idempotent chat submission, the regression suite reports:
 
 ```text
-21 test files passed
-83 tests passed
+22 test files passed
+95 tests passed
 ```
 
 The following also passed:
@@ -501,6 +510,14 @@ prompt injection containment
 fabricated citation rejection
 abstention behavior
 offline RAG metrics
+Gemini retry classification
+bounded provider retries
+retry exhaustion
+provider-unavailable HTTP mapping
+chat request idempotency
+duplicate USER prevention
+duplicate ASSISTANT prevention
+idempotency conflicts
 ```
 
 ---
@@ -764,9 +781,9 @@ This was a real RAG engineering correction rather than a fabricated model mistak
 
 ---
 
-# 26. Genuine Live Provider Failure
+# 26. Genuine Live Provider Failure and Reliability Correction
 
-Controlled live testing also exposed an independent reliability problem.
+Controlled live testing exposed an independent reliability problem.
 
 ## Observed Failure
 
@@ -793,9 +810,9 @@ during Gemini grounded-answer generation.
 
 An immediate later request succeeded.
 
-## Important Limitation of the Current Error Path
+## Original Observability Limitation
 
-The current adapter converts the underlying provider exception into:
+At the time of the live failure, the adapter converted the underlying provider exception into:
 
 ```text
 Gemini grounded answer request failed
@@ -812,50 +829,440 @@ timeout
 another transient provider condition
 ```
 
-Therefore this document does not claim an exact Google-side root cause.
+Therefore DocLens does not claim an exact Google-side root cause for the original incident.
 
-## User-Visible Impact
+## Original User-Visible Impact
 
-The user message is persisted before answer generation completes.
+Before reliability hardening, the user message was persisted before answer generation completed.
 
-When generation fails:
+The failure path was:
 
 ```text
-user message is stored
+user message stored
 ↓
-assistant generation fails
+Gemini generation fails
 ↓
 API returns 500
 ↓
-user retries
+user manually retries
 ↓
-second user message is stored
+second USER message stored
 ```
 
-This produced duplicate user turns during live testing.
+This produced duplicate user turns during controlled live testing.
 
-## Recovery Observed
-
-A subsequent identical request succeeded and produced the correctly grounded answer with a trusted citation.
-
-## Planned Reliability Hardening
-
-The next production-hardening phase should add:
-
-```text
-sanitized provider error metadata
-explicit provider-unavailable error mapping
-bounded retries for retryable transient failures
-backoff and jitter
-clear retry policy
-protection against duplicate user turns after failed generation
-```
-
-This failure is intentionally documented rather than hidden.
+The issue was reproduced and treated as a product reliability defect rather than merely documented as a limitation.
 
 ---
 
-# 27. PDF.js Warning Observed During Ingestion
+# 27. Gemini Provider Reliability Hardening
+
+The Gemini grounded-answer adapter now classifies provider failures using sanitized metadata.
+
+The application does not log:
+
+```text
+prompt contents
+document contents
+API keys
+credentials
+raw provider response bodies
+```
+
+It records only safe operational metadata such as:
+
+```text
+provider
+operation
+provider HTTP status
+retryable flag
+attempt count
+error category
+```
+
+Transient failures are retried only when they are classified as retryable.
+
+Current retryable categories include:
+
+```text
+HTTP 408
+HTTP 429
+HTTP 5xx
+timeout / abort-like provider failures
+```
+
+Examples of non-retryable HTTP failures include:
+
+```text
+400
+401
+403
+```
+
+The retry policy is bounded.
+
+Current behavior:
+
+```text
+maximum attempts = 3
+```
+
+with exponential backoff and jitter.
+
+Conceptually:
+
+```text
+attempt 1
+↓ transient failure
+short delay
+↓
+attempt 2
+↓ transient failure
+longer delay
+↓
+attempt 3
+↓
+success or explicit failure
+```
+
+There is no unbounded retry loop.
+
+---
+
+# 28. Provider-Unavailable API Behavior
+
+Before reliability hardening:
+
+```text
+Gemini failure
+→ generic 500
+```
+
+After reliability hardening:
+
+```text
+Gemini failure after bounded retries
+→ 503 AI_PROVIDER_UNAVAILABLE
+```
+
+The client receives a safe message:
+
+```text
+The AI answer service is temporarily unavailable. Please retry shortly.
+```
+
+The response does not expose:
+
+```text
+provider stack traces
+provider payloads
+provider authentication details
+raw upstream errors
+```
+
+Automated tests cover:
+
+```text
+transient failure → retry → success
+exponential retry delay
+non-retryable error → no retry
+retry exhaustion
+safe 503 mapping
+live Gemini blocked under NODE_ENV=test
+```
+
+---
+
+# 29. Idempotent Chat Submission
+
+Provider retries alone do not solve every failure mode.
+
+Consider:
+
+```text
+USER message stored
+↓
+provider fails
+↓
+browser receives 503
+↓
+user retries same question
+```
+
+Without idempotency, the retry creates another USER row.
+
+DocLens now requires every chat submission to contain a browser-generated:
+
+```text
+clientRequestId
+```
+
+This value is a UUID representing one logical user submission.
+
+The database stores it on the USER message.
+
+A unique constraint protects:
+
+```text
+conversationId
++
+clientRequestId
+```
+
+Therefore the same logical submission cannot create multiple USER messages within the conversation.
+
+---
+
+# 30. Retry After Provider Failure
+
+The browser retains the request ID when a submission fails.
+
+Example:
+
+```text
+question:
+What is revenue?
+
+clientRequestId:
+A
+```
+
+First attempt:
+
+```text
+send question + A
+↓
+USER A is persisted
+↓
+provider fails
+↓
+503 returned
+```
+
+The composer keeps:
+
+```text
+question text
++
+clientRequestId A
+```
+
+If the user retries the same text:
+
+```text
+send question + A again
+↓
+backend finds existing USER A
+↓
+no duplicate USER row
+↓
+grounded generation can be retried
+```
+
+If the user changes the text, the frontend creates a new request ID.
+
+This prevents an old request ID from accidentally being associated with different content.
+
+---
+
+# 31. Idempotency Conflict Protection
+
+The same request ID cannot silently be reused for different content.
+
+Example:
+
+```text
+clientRequestId = A
+content = "What is revenue?"
+```
+
+Later:
+
+```text
+clientRequestId = A
+content = "Who is the CEO?"
+```
+
+DocLens rejects the second request with:
+
+```text
+409 IDEMPOTENCY_CONFLICT
+```
+
+This prevents request identifiers from being used to mutate the semantic meaning of an already-persisted user turn.
+
+---
+
+# 32. Assistant Reply Idempotency
+
+Each assistant reply is linked to the USER message through:
+
+```text
+replyToMessageId
+```
+
+The database enforces uniqueness on this field.
+
+Therefore:
+
+```text
+one USER message
+→ at most one ASSISTANT reply
+```
+
+If two retries race to persist the same assistant response, database uniqueness prevents duplicate assistant turns.
+
+---
+
+# 33. Lost HTTP Response Recovery
+
+Idempotency also protects against a different failure:
+
+```text
+USER message stored
+↓
+assistant answer generated and stored
+↓
+server response is lost
+↓
+browser thinks request failed
+↓
+browser retries
+```
+
+On retry:
+
+```text
+same clientRequestId
+↓
+backend finds existing USER
+↓
+backend finds existing ASSISTANT
+↓
+returns persisted turn
+```
+
+The backend does not need to run retrieval or Gemini generation again.
+
+This means retry safety covers both:
+
+```text
+provider failed before assistant persistence
+```
+
+and:
+
+```text
+request completed but client did not receive the response
+```
+
+---
+
+# 34. Idempotency and Concurrency
+
+Application checks alone are not enough because two requests can arrive almost simultaneously.
+
+The final concurrency boundary is PostgreSQL.
+
+DocLens uses unique constraints for:
+
+```text
+(conversation_id, client_request_id)
+
+reply_to_message_id
+```
+
+Repository writes use these constraints as concurrency guards.
+
+This prevents:
+
+```text
+duplicate USER rows
+duplicate ASSISTANT rows
+```
+
+even when requests race.
+
+---
+
+# 35. Reliability Regression Coverage
+
+The idempotency regression suite verifies that:
+
+```text
+same request ID + same content
+→ same USER message returned
+
+same request ID + same content repeated
+→ only one USER row exists
+
+same request ID + different content
+→ conflict
+
+same USER message receives assistant twice
+→ same assistant row returned
+
+completed request replay
+→ existing assistant returned without new generation
+```
+
+Route-level tests also verify:
+
+```text
+missing clientRequestId → 400
+provider unavailable → 503
+idempotency conflict → 409
+```
+
+The final reliability regression currently passes:
+
+```text
+22 test files
+95 tests
+```
+
+---
+
+# 36. Why We Do Not Hold a Database Transaction Around Gemini
+
+Gemini is an external network dependency.
+
+Keeping a PostgreSQL transaction open while waiting for generation would create unnecessary risk:
+
+```text
+long-lived DB locks
+transaction contention
+connection-pool pressure
+provider latency coupling
+```
+
+DocLens therefore does not wrap:
+
+```text
+USER persistence
++
+Gemini network request
++
+ASSISTANT persistence
+```
+
+inside one long transaction.
+
+Instead, reliability comes from:
+
+```text
+idempotent USER creation
+bounded provider retry
+active-version recheck
+idempotent ASSISTANT persistence
+database uniqueness
+```
+
+This keeps external AI latency outside long-running database transactions.
+
+---
+
+# 37. PDF.js Warning Observed During Ingestion
 
 During ingestion PDF.js emitted:
 
@@ -872,11 +1279,11 @@ chunkCount = 1
 
 The warning did not block extraction or indexing for the controlled validation PDF.
 
-It remains a low-priority cleanup item rather than a Phase 3 blocker.
+It remains a low-priority cleanup item rather than a RAG blocker.
 
 ---
 
-# 28. Evaluation Limitations
+# 38. Evaluation Limitations
 
 The current evaluation suite is intentionally small.
 
@@ -898,9 +1305,9 @@ Those are reasonable future extensions.
 
 ---
 
-# 29. Main Safety Conclusion
+# 39. Main Safety and Reliability Conclusion
 
-DocLens does not rely on the language model to enforce privacy or provenance.
+DocLens does not rely on the language model to enforce privacy, provenance or request correctness.
 
 The application establishes the trusted boundary first:
 
@@ -921,10 +1328,34 @@ citation validation
 ↓
 active-version recheck
 ↓
-persistence
+idempotent persistence
 ```
 
-The AI layer operates only inside that boundary.
+Provider failures are handled independently:
+
+```text
+provider call
+↓
+classify failure
+↓
+retry only when transient
+↓
+bounded backoff
+↓
+success or explicit 503
+```
+
+Chat retries are also safe:
+
+```text
+clientRequestId
+↓
+one USER message
+↓
+one ASSISTANT reply
+↓
+safe replay
+```
 
 The preferred semantic failure mode is:
 

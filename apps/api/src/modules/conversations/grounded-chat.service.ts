@@ -37,7 +37,8 @@ export interface GroundedChatServiceDependencies {
 
   generateAnswer(
     input: {
-      question: string;
+      question:
+        string;
 
       documentName:
         string;
@@ -153,6 +154,7 @@ export class GroundedChatService {
     tenant: TenantContext,
     conversationId: string,
     question: string,
+    replyToMessageId: string,
   ) {
     const retrieval =
       await this.dependencies
@@ -184,6 +186,8 @@ export class GroundedChatService {
             expectedActiveVersionId:
               retrieval.target
                 .activeVersionId,
+
+            replyToMessageId,
 
             citations:
               [],
@@ -223,6 +227,8 @@ export class GroundedChatService {
               retrieval.target
                 .activeVersionId,
 
+            replyToMessageId,
+
             citations:
               [],
           },
@@ -257,6 +263,8 @@ export class GroundedChatService {
               retrieval.target
                 .activeVersionId,
 
+            replyToMessageId,
+
             citations:
               [],
           },
@@ -274,6 +282,8 @@ export class GroundedChatService {
           expectedActiveVersionId:
             retrieval.target
               .activeVersionId,
+
+          replyToMessageId,
 
           citations,
         },

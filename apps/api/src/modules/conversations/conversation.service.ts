@@ -47,7 +47,8 @@ function createFallbackTitle(
 
 function toMessageDto(
   message: {
-    id: string;
+    id:
+      string;
 
     role:
       | "USER"
@@ -60,7 +61,8 @@ function toMessageDto(
       Date;
 
     citations: Array<{
-      id: string;
+      id:
+        string;
 
       chunkId:
         string;
@@ -111,7 +113,8 @@ function toMessageDto(
 
 function toConversationSummaryDto(
   conversation: {
-    id: string;
+    id:
+      string;
 
     title:
       string | null;
@@ -183,7 +186,8 @@ function toConversationSummaryDto(
 
 function toConversationDetailDto(
   conversation: {
-    id: string;
+    id:
+      string;
 
     title:
       string | null;
@@ -289,6 +293,7 @@ export interface ConversationServiceDependencies {
     tenant: TenantContext,
     conversationId: string,
     question: string,
+    replyToMessageId: string,
   ): Promise<
     Awaited<
       ReturnType<
@@ -307,12 +312,14 @@ const defaultDependencies:
         tenant,
         conversationId,
         question,
+        replyToMessageId,
       ) =>
         groundedChatService
           .answerQuestion(
             tenant,
             conversationId,
             question,
+            replyToMessageId,
           ),
   };
 
@@ -421,17 +428,46 @@ export class ConversationService {
     tenant: TenantContext,
     conversationId: string,
     content: string,
+    clientRequestId: string,
   ): Promise<ConversationTurnDto> {
-    const userMessage =
+    const requestState =
       await this.dependencies.repository
-        .appendUserMessage(
+        .getOrCreateUserMessageForRequest(
           tenant,
           conversationId,
           content,
           createFallbackTitle(
             content,
           ),
+          clientRequestId,
         );
+
+    /*
+     * The same request may be replayed because:
+     *
+     * - the provider previously failed;
+     * - the browser lost the HTTP response;
+     * - the user retried manually.
+     *
+     * If the assistant reply already exists,
+     * return the exact persisted turn and perform
+     * no retrieval or generation work.
+     */
+    if (
+      requestState.assistantMessage
+    ) {
+      return {
+        userMessage:
+          toMessageDto(
+            requestState.userMessage,
+          ),
+
+        assistantMessage:
+          toMessageDto(
+            requestState.assistantMessage,
+          ),
+      };
+    }
 
     const assistantMessage =
       await this.dependencies
@@ -439,12 +475,15 @@ export class ConversationService {
           tenant,
           conversationId,
           content,
+          requestState
+            .userMessage
+            .id,
         );
 
     return {
       userMessage:
         toMessageDto(
-          userMessage,
+          requestState.userMessage,
         ),
 
       assistantMessage:

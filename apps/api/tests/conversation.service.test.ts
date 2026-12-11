@@ -24,6 +24,18 @@ const documentId =
 const conversationId =
   "33333333-3333-4333-8333-333333333333";
 
+const versionId =
+  "44444444-4444-4444-8444-444444444444";
+
+const userMessageId =
+  "55555555-5555-4555-8555-555555555555";
+
+const assistantMessageId =
+  "66666666-6666-4666-8666-666666666666";
+
+const clientRequestId =
+  "77777777-7777-4777-8777-777777777777";
+
 function createSummaryRecord() {
   const now =
     new Date();
@@ -60,7 +72,7 @@ function createSummaryRecord() {
         "READY" as const,
 
       activeVersionId:
-        "44444444-4444-4444-8444-444444444444",
+        versionId,
     },
 
     _count: {
@@ -86,6 +98,9 @@ function createDependencies() {
         vi.fn(),
 
       appendUserMessage:
+        vi.fn(),
+
+      getOrCreateUserMessageForRequest:
         vi.fn(),
 
       appendAssistantMessage:
@@ -165,7 +180,7 @@ describe(
           .appendUserMessage
           .mockResolvedValue({
             id:
-              "55555555-5555-4555-8555-555555555555",
+              userMessageId,
 
             conversationId,
 
@@ -174,6 +189,12 @@ describe(
 
             content:
               "What is the total revenue?",
+
+            clientRequestId:
+              null,
+
+            replyToMessageId:
+              null,
 
             createdAt:
               now,
@@ -216,7 +237,7 @@ describe(
           .appendUserMessage
           .mockResolvedValue({
             id:
-              "55555555-5555-4555-8555-555555555555",
+              userMessageId,
 
             conversationId,
 
@@ -227,6 +248,12 @@ describe(
               "x".repeat(
                 100,
               ),
+
+            clientRequestId:
+              null,
+
+            replyToMessageId:
+              null,
 
             createdAt:
               new Date(),
@@ -274,7 +301,7 @@ describe(
     );
 
     it(
-      "persists the user question before requesting the grounded assistant answer",
+      "reuses the idempotent user message before requesting the grounded assistant answer",
       async () => {
         const dependencies =
           createDependencies();
@@ -289,32 +316,47 @@ describe(
             "2026-12-11T12:00:01.000Z",
           );
 
+        const userMessage = {
+          id:
+            userMessageId,
+
+          conversationId,
+
+          role:
+            "USER" as const,
+
+          content:
+            "What is the revenue?",
+
+          clientRequestId,
+
+          replyToMessageId:
+            null,
+
+          createdAt:
+            userCreatedAt,
+
+          citations:
+            [],
+
+          reply:
+            null,
+        };
+
         dependencies.repository
-          .appendUserMessage
+          .getOrCreateUserMessageForRequest
           .mockResolvedValue({
-            id:
-              "55555555-5555-4555-8555-555555555555",
+            userMessage,
 
-            conversationId,
-
-            role:
-              "USER" as const,
-
-            content:
-              "What is the revenue?",
-
-            createdAt:
-              userCreatedAt,
-
-            citations:
-              [],
+            assistantMessage:
+              null,
           });
 
         dependencies
           .answerQuestion
           .mockResolvedValue({
             id:
-              "66666666-6666-4666-8666-666666666666",
+              assistantMessageId,
 
             conversationId,
 
@@ -323,6 +365,12 @@ describe(
 
             content:
               "Revenue was 120 million.",
+
+            clientRequestId:
+              null,
+
+            replyToMessageId:
+              userMessageId,
 
             createdAt:
               assistantCreatedAt,
@@ -343,54 +391,18 @@ describe(
               tenant,
               conversationId,
               "What is the revenue?",
+              clientRequestId,
             );
 
         expect(
-          result.userMessage,
-        ).toEqual({
-          id:
-            "55555555-5555-4555-8555-555555555555",
-
-          role:
-            "USER",
-
-          content:
-            "What is the revenue?",
-
-          createdAt:
-            userCreatedAt.toISOString(),
-
-          citations:
-            [],
-        });
-
-        expect(
-          result.assistantMessage,
-        ).toEqual({
-          id:
-            "66666666-6666-4666-8666-666666666666",
-
-          role:
-            "ASSISTANT",
-
-          content:
-            "Revenue was 120 million.",
-
-          createdAt:
-            assistantCreatedAt.toISOString(),
-
-          citations:
-            [],
-        });
-
-        expect(
           dependencies.repository
-            .appendUserMessage,
+            .getOrCreateUserMessageForRequest,
         ).toHaveBeenCalledWith(
           tenant,
           conversationId,
           "What is the revenue?",
           "What is the revenue?",
+          clientRequestId,
         );
 
         expect(
@@ -400,32 +412,127 @@ describe(
           tenant,
           conversationId,
           "What is the revenue?",
+          userMessageId,
         );
 
-        const userMessageCallOrder =
-          dependencies.repository
-            .appendUserMessage
-            .mock
-            .invocationCallOrder[0];
+        expect(
+          result.userMessage.id,
+        ).toBe(
+          userMessageId,
+        );
 
-        const answerCallOrder =
+        expect(
+          result.assistantMessage.id,
+        ).toBe(
+          assistantMessageId,
+        );
+      },
+    );
+
+    it(
+      "returns an already persisted idempotent turn without generating another answer",
+      async () => {
+        const dependencies =
+          createDependencies();
+
+        const userCreatedAt =
+          new Date(
+            "2026-12-11T12:00:00.000Z",
+          );
+
+        const assistantCreatedAt =
+          new Date(
+            "2026-12-11T12:00:01.000Z",
+          );
+
+        const assistantMessage = {
+          id:
+            assistantMessageId,
+
+          conversationId,
+
+          role:
+            "ASSISTANT" as const,
+
+          content:
+            "Revenue was 120 million.",
+
+          clientRequestId:
+            null,
+
+          replyToMessageId:
+            userMessageId,
+
+          createdAt:
+            assistantCreatedAt,
+
+          citations:
+            [],
+        };
+
+        dependencies.repository
+          .getOrCreateUserMessageForRequest
+          .mockResolvedValue({
+            userMessage: {
+              id:
+                userMessageId,
+
+              conversationId,
+
+              role:
+                "USER" as const,
+
+              content:
+                "What is the revenue?",
+
+              clientRequestId,
+
+              replyToMessageId:
+                null,
+
+              createdAt:
+                userCreatedAt,
+
+              citations:
+                [],
+
+              reply:
+                assistantMessage,
+            },
+
+            assistantMessage,
+          });
+
+        const service =
+          new ConversationService(
+            dependencies as unknown as
+              ConversationServiceDependencies,
+          );
+
+        const result =
+          await service
+            .appendUserMessageAndAnswer(
+              tenant,
+              conversationId,
+              "What is the revenue?",
+              clientRequestId,
+            );
+
+        expect(
           dependencies
-            .answerQuestion
-            .mock
-            .invocationCallOrder[0];
+            .answerQuestion,
+        ).not.toHaveBeenCalled();
 
         expect(
-          userMessageCallOrder,
-        ).toBeDefined();
+          result.userMessage.id,
+        ).toBe(
+          userMessageId,
+        );
 
         expect(
-          answerCallOrder,
-        ).toBeDefined();
-
-        expect(
-          userMessageCallOrder!,
-        ).toBeLessThan(
-          answerCallOrder!,
+          result.assistantMessage.id,
+        ).toBe(
+          assistantMessageId,
         );
       },
     );

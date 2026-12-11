@@ -131,15 +131,21 @@ model Conversation {
 }
 
 model Message {
-  id             String      @id @default(uuid()) @db.Uuid
-  conversationId String      @map("conversation_id") @db.Uuid
-  role           MessageRole
-  content        String
-  createdAt      DateTime    @default(now()) @map("created_at")
+  id               String      @id @default(uuid()) @db.Uuid
+  conversationId   String      @map("conversation_id") @db.Uuid
+  role             MessageRole
+  content          String
+  clientRequestId  String?     @map("client_request_id") @db.Uuid
+  replyToMessageId String?     @unique @map("reply_to_message_id") @db.Uuid
+  createdAt        DateTime    @default(now()) @map("created_at")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   citations    Citation[]
 
+  replyToMessage Message? @relation("MessageReply", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  reply          Message? @relation("MessageReply")
+
+  @@unique([conversationId, clientRequestId])
   @@index([conversationId, createdAt])
   @@map("messages")
 }
