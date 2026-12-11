@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DocumentStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  DELETING
+  DELETED
+}
+
+enum DocumentVersionStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  SUPERSEDED
+  DELETING
+  DELETED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+model UserProfile {
+  id        String   @id @db.Uuid
+  email     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  documents     Document[]
+  conversations Conversation[]
+
+  @@map("user_profiles")
+}
+
+model Document {
+  id              String         @id @default(uuid()) @db.Uuid
+  ownerId         String         @map("owner_id") @db.Uuid
+  name            String
+  status          DocumentStatus @default(PENDING_UPLOAD)
+  activeVersionId String?        @unique @map("active_version_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  deletedAt       DateTime?      @map("deleted_at")
+
+  owner         UserProfile       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  versions      DocumentVersion[] @relation("DocumentVersions")
+  activeVersion DocumentVersion?  @relation("ActiveDocumentVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, createdAt])
+  @@index([ownerId, status])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id              String                @id @default(uuid()) @db.Uuid
+  documentId      String                @map("document_id") @db.Uuid
+  versionNumber   Int                   @map("version_number")
+  originalName    String                @map("original_name")
+  storageKey      String                @unique @map("storage_key")
+  mimeType        String                @map("mime_type")
+  sizeBytes       BigInt                @map("size_bytes")
+  checksumSha256  String                @map("checksum_sha256")
+  status          DocumentVersionStatus @default(PENDING_UPLOAD)
+  pageCount       Int?                  @map("page_count")
+  ingestionCursor Int                   @default(0) @map("ingestion_cursor")
+  processingToken String?               @map("processing_token")
+  processingError String?               @map("processing_error")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  activatedAt     DateTime?             @map("activated_at")
+  deletedAt       DateTime?             @map("deleted_at")
+
+  document         Document        @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  activeForDocument Document?      @relation("ActiveDocumentVersion")
+  chunks           DocumentChunk[]
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, status])
+  @@map("document_versions")
+}
+
+model DocumentChunk {
+  id          String   @id @default(uuid()) @db.Uuid
+  versionId   String   @map("version_id") @db.Uuid
+  chunkIndex  Int      @map("chunk_index")
+  pageNumber  Int      @map("page_number")
+  content     String
+  tokenCount  Int?     @map("token_count")
+  metadata    Json?
+  embedding   Unsupported("vector(768)")?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  version   DocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  citations Citation[]
+
+  @@unique([versionId, chunkIndex])
+  @@index([versionId, pageNumber])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  title     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  owner    UserProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([ownerId, updatedAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  citations    Citation[]
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model Citation {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  chunkId   String   @map("chunk_id") @db.Uuid
+  quote     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  chunk   DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, chunkId])
+  @@index([chunkId])
+  @@map("citations")
+}

@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg17
+    container_name: doclens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: doclens
+      POSTGRES_USER: doclens
+      POSTGRES_PASSWORD: doclens_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - doclens_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U doclens -d doclens"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  doclens_postgres_data:
