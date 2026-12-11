@@ -3,7 +3,10 @@ import { resolve } from "node:path";
 import { z } from "zod";
 
 config({
-  path: resolve(process.cwd(), "../../.env"),
+  path: resolve(
+    process.cwd(),
+    "../../.env",
+  ),
 });
 
 const envSchema = z
@@ -23,7 +26,8 @@ const envSchema = z
       .max(65535)
       .default(4000),
 
-    DATABASE_URL: z.string().min(1),
+    DATABASE_URL:
+      z.string().min(1),
 
     LOG_LEVEL: z
       .enum([
@@ -39,83 +43,151 @@ const envSchema = z
 
     CORS_ORIGIN: z
       .string()
-      .default("http://localhost:3000"),
+      .default(
+        "http://localhost:3000",
+      ),
 
-    TRUST_PROXY_HOPS: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(5)
-      .default(0),
+    TRUST_PROXY_HOPS:
+      z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(5)
+        .default(0),
 
-    API_RATE_LIMIT_WINDOW_MS: z.coerce
-      .number()
-      .int()
-      .positive()
-      .default(15 * 60 * 1000),
+    API_RATE_LIMIT_WINDOW_MS:
+      z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(
+          15 * 60 * 1000,
+        ),
 
-    API_RATE_LIMIT_MAX: z.coerce
-      .number()
-      .int()
-      .positive()
-      .default(300),
+    API_RATE_LIMIT_MAX:
+      z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(300),
 
-    MUTATION_RATE_LIMIT_MAX: z.coerce
-      .number()
-      .int()
-      .positive()
-      .default(60),
+    MUTATION_RATE_LIMIT_MAX:
+      z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(60),
 
     SUPABASE_URL: z
       .string()
       .url()
       .optional(),
 
-    SUPABASE_PUBLISHABLE_KEY: z
-      .string()
-      .min(1)
-      .optional(),
+    SUPABASE_PUBLISHABLE_KEY:
+      z
+        .string()
+        .min(1)
+        .optional(),
 
     SUPABASE_SECRET_KEY: z
       .string()
       .min(1)
       .optional(),
 
-    SUPABASE_DOCUMENTS_BUCKET: z
+    SUPABASE_DOCUMENTS_BUCKET:
+      z
+        .string()
+        .min(1)
+        .default("documents"),
+
+    GEMINI_API_KEY: z
       .string()
       .min(1)
-      .default("documents"),
+      .optional(),
+
+    GEMINI_EMBEDDING_MODEL:
+      z
+        .string()
+        .min(1)
+        .default(
+          "gemini-embedding-2",
+        ),
+
+    GEMINI_EMBEDDING_DIMENSIONS:
+      z.coerce
+        .number()
+        .int()
+        .refine(
+          (value) =>
+            value === 768,
+          {
+            message:
+              "GEMINI_EMBEDDING_DIMENSIONS must remain 768 because the database uses vector(768)",
+          },
+        )
+        .default(768),
+
+    GEMINI_EMBEDDING_CONCURRENCY:
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(8)
+        .default(4),
+
+    GEMINI_EMBEDDING_TIMEOUT_MS:
+      z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(60_000),
   })
   .passthrough()
-  .superRefine((value, ctx) => {
-    if (value.NODE_ENV !== "production") {
-      return;
-    }
-
-    const requiredKeys = [
-      "SUPABASE_URL",
-      "SUPABASE_PUBLISHABLE_KEY",
-      "SUPABASE_SECRET_KEY",
-    ] as const;
-
-    for (const key of requiredKeys) {
-      if (!value[key]) {
-        ctx.addIssue({
-          code: "custom",
-          path: [key],
-          message: `${key} is required in production`,
-        });
+  .superRefine(
+    (
+      value,
+      ctx,
+    ) => {
+      if (
+        value.NODE_ENV !==
+        "production"
+      ) {
+        return;
       }
-    }
-  });
+
+      const requiredKeys = [
+        "SUPABASE_URL",
+        "SUPABASE_PUBLISHABLE_KEY",
+        "SUPABASE_SECRET_KEY",
+        "GEMINI_API_KEY",
+      ] as const;
+
+      for (
+        const key of requiredKeys
+      ) {
+        if (!value[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message:
+              `${key} is required in production`,
+          });
+        }
+      }
+    },
+  );
 
 const result =
-  envSchema.safeParse(process.env);
+  envSchema.safeParse(
+    process.env,
+  );
 
 if (!result.success) {
   console.error(
     "Invalid environment configuration:",
-    z.treeifyError(result.error),
+    z.treeifyError(
+      result.error,
+    ),
   );
 
   throw new Error(
@@ -123,4 +195,5 @@ if (!result.success) {
   );
 }
 
-export const env = result.data;
+export const env =
+  result.data;

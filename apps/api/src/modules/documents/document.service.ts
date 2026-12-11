@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import {
+  randomUUID,
+} from "node:crypto";
 
 import type {
   CreateDocumentUploadRequest,
@@ -8,19 +10,29 @@ import type {
   SignedUpload,
 } from "@doclens/contracts";
 
-import { env } from "../../config/env.js";
+import {
+  env,
+} from "../../config/env.js";
+
 import type {
   TenantContext,
 } from "../../lib/tenant-context.js";
+
 import {
   createSignedDocumentUpload,
   getDocumentObjectInfo,
   removeDocumentObjects,
 } from "../../infrastructure/supabase/storage.client.js";
+
+import {
+  startDocumentIngestion,
+} from "../ingestion/ingestion.service.js";
+
 import {
   DocumentStorageError,
   DocumentUploadVerificationError,
 } from "./document.errors.js";
+
 import * as repository from "./document.repository.js";
 
 const SIGNED_UPLOAD_EXPIRES_IN_SECONDS =
@@ -30,16 +42,31 @@ function sanitizeStorageFileName(
   originalName: string,
 ): string {
   const basename =
-    originalName.split(/[\\/]/).pop() ??
+    originalName
+      .split(
+        /[\\/]/,
+      )
+      .pop() ??
     "document.pdf";
 
-  const sanitized = basename
-    .replace(/[^A-Za-z0-9._-]/g, "_")
-    .replace(/_+/g, "_")
-    .slice(-120);
+  const sanitized =
+    basename
+      .replace(
+        /[^A-Za-z0-9._-]/g,
+        "_",
+      )
+      .replace(
+        /_+/g,
+        "_",
+      )
+      .slice(-120);
 
   if (
-    sanitized.toLowerCase().endsWith(".pdf")
+    sanitized
+      .toLowerCase()
+      .endsWith(
+        ".pdf",
+      )
   ) {
     return sanitized;
   }
@@ -57,7 +84,9 @@ function createStorageKey(
     tenant.ownerId,
     documentId,
     versionId,
-    sanitizeStorageFileName(originalName),
+    sanitizeStorageFileName(
+      originalName,
+    ),
   ].join("/");
 }
 
@@ -72,34 +101,53 @@ function toDocumentDto(
     id: document.id,
     name: document.name,
     status: document.status,
+
     activeVersionId:
       document.activeVersionId,
+
     createdAt:
       document.createdAt.toISOString(),
+
     updatedAt:
       document.updatedAt.toISOString(),
 
-    versions: document.versions.map(
-      (version) => ({
-        id: version.id,
-        versionNumber:
-          version.versionNumber,
-        originalName:
-          version.originalName,
-        mimeType: version.mimeType,
-        sizeBytes:
-          Number(version.sizeBytes),
-        checksumSha256:
-          version.checksumSha256,
-        status: version.status,
-        pageCount: version.pageCount,
-        createdAt:
-          version.createdAt.toISOString(),
-        activatedAt:
-          version.activatedAt?.toISOString() ??
-          null,
-      }),
-    ),
+    versions:
+      document.versions.map(
+        (version) => ({
+          id: version.id,
+
+          versionNumber:
+            version.versionNumber,
+
+          originalName:
+            version.originalName,
+
+          mimeType:
+            version.mimeType,
+
+          sizeBytes:
+            Number(
+              version.sizeBytes,
+            ),
+
+          checksumSha256:
+            version.checksumSha256,
+
+          status:
+            version.status,
+
+          pageCount:
+            version.pageCount,
+
+          createdAt:
+            version.createdAt.toISOString(),
+
+          activatedAt:
+            version.activatedAt
+              ?.toISOString() ??
+            null,
+        }),
+      ),
   };
 }
 
@@ -116,18 +164,27 @@ export interface DocumentServiceDependencies {
     storageKey: string,
   ): Promise<{
     sizeBytes: number;
-    contentType: string | null;
+    contentType:
+      | string
+      | null;
   }>;
 
   removeObjects(
     storageKeys: string[],
   ): Promise<void>;
 
-  repository: typeof repository;
+  startIngestion(
+    tenant: TenantContext,
+    documentId: string,
+    versionId: string,
+  ): Promise<void>;
+
+  repository:
+    typeof repository;
 }
 
-const defaultDependencies: DocumentServiceDependencies =
-  {
+const defaultDependencies:
+  DocumentServiceDependencies = {
     createSignedUpload:
       createSignedDocumentUpload,
 
@@ -136,6 +193,9 @@ const defaultDependencies: DocumentServiceDependencies =
 
     removeObjects:
       removeDocumentObjects,
+
+    startIngestion:
+      startDocumentIngestion,
 
     repository,
   };
@@ -154,45 +214,65 @@ export class DocumentService {
     document: DocumentDto;
     upload: SignedUpload;
   }> {
-    const documentId = randomUUID();
-    const versionId = randomUUID();
+    const documentId =
+      randomUUID();
 
-    const storageKey = createStorageKey(
-      tenant,
-      documentId,
-      versionId,
-      input.originalName,
-    );
+    const versionId =
+      randomUUID();
+
+    const storageKey =
+      createStorageKey(
+        tenant,
+        documentId,
+        versionId,
+        input.originalName,
+      );
 
     const document =
       await this.dependencies.repository
-        .createInitialDocument(tenant, {
-          ...input,
-          documentId,
-          versionId,
-          storageKey,
-        });
+        .createInitialDocument(
+          tenant,
+          {
+            ...input,
+            documentId,
+            versionId,
+            storageKey,
+          },
+        );
 
     try {
       const upload =
-        await this.dependencies.createSignedUpload(
-          storageKey,
-        );
+        await this.dependencies
+          .createSignedUpload(
+            storageKey,
+          );
 
       return {
-        document: toDocumentDto(document),
+        document:
+          toDocumentDto(
+            document,
+          ),
 
         upload: {
           bucket:
             env.SUPABASE_DOCUMENTS_BUCKET,
-          path: upload.path,
-          token: upload.token,
-          signedUrl: upload.signedUrl,
+
+          path:
+            upload.path,
+
+          token:
+            upload.token,
+
+          signedUrl:
+            upload.signedUrl,
+
           expiresInSeconds:
             SIGNED_UPLOAD_EXPIRES_IN_SECONDS,
         },
       };
-    } catch (error) {
+    } catch (
+      error
+    ) {
       await this.dependencies.repository
         .removeInitialDocument(
           tenant,
@@ -211,14 +291,16 @@ export class DocumentService {
     document: DocumentDto;
     upload: SignedUpload;
   }> {
-    const versionId = randomUUID();
+    const versionId =
+      randomUUID();
 
-    const storageKey = createStorageKey(
-      tenant,
-      documentId,
-      versionId,
-      input.originalName,
-    );
+    const storageKey =
+      createStorageKey(
+        tenant,
+        documentId,
+        versionId,
+        input.originalName,
+      );
 
     const document =
       await this.dependencies.repository
@@ -234,24 +316,37 @@ export class DocumentService {
 
     try {
       const upload =
-        await this.dependencies.createSignedUpload(
-          storageKey,
-        );
+        await this.dependencies
+          .createSignedUpload(
+            storageKey,
+          );
 
       return {
-        document: toDocumentDto(document),
+        document:
+          toDocumentDto(
+            document,
+          ),
 
         upload: {
           bucket:
             env.SUPABASE_DOCUMENTS_BUCKET,
-          path: upload.path,
-          token: upload.token,
-          signedUrl: upload.signedUrl,
+
+          path:
+            upload.path,
+
+          token:
+            upload.token,
+
+          signedUrl:
+            upload.signedUrl,
+
           expiresInSeconds:
             SIGNED_UPLOAD_EXPIRES_IN_SECONDS,
         },
       };
-    } catch (error) {
+    } catch (
+      error
+    ) {
       await this.dependencies.repository
         .removePendingReplacementVersion(
           tenant,
@@ -268,7 +363,9 @@ export class DocumentService {
     documentId: string,
     versionId: string,
   ): Promise<DocumentDto> {
-    const { version } =
+    const {
+      version,
+    } =
       await this.dependencies.repository
         .findDocumentVersionForTenant(
           tenant,
@@ -277,15 +374,19 @@ export class DocumentService {
         );
 
     const objectInfo =
-      await this.dependencies.getObjectInfo(
-        version.storageKey,
-      );
+      await this.dependencies
+        .getObjectInfo(
+          version.storageKey,
+        );
 
     const expectedSize =
-      Number(version.sizeBytes);
+      Number(
+        version.sizeBytes,
+      );
 
     if (
-      objectInfo.sizeBytes !== expectedSize
+      objectInfo.sizeBytes !==
+      expectedSize
     ) {
       const message =
         "Uploaded file size does not match the declared file size";
@@ -331,7 +432,16 @@ export class DocumentService {
           versionId,
         );
 
-    return toDocumentDto(document);
+    void this.dependencies
+      .startIngestion(
+        tenant,
+        documentId,
+        versionId,
+      );
+
+    return toDocumentDto(
+      document,
+    );
   }
 
   public async listDocuments(
@@ -347,14 +457,24 @@ export class DocumentService {
         );
 
     return {
-      data: result.documents.map(toDocumentDto),
+      data:
+        result.documents.map(
+          toDocumentDto,
+        ),
 
       pagination: {
-        page: query.page,
-        limit: query.limit,
-        total: result.total,
+        page:
+          query.page,
+
+        limit:
+          query.limit,
+
+        total:
+          result.total,
+
         totalPages:
-          result.total === 0
+          result.total ===
+          0
             ? 0
             : Math.ceil(
                 result.total /
@@ -375,14 +495,18 @@ export class DocumentService {
           documentId,
         );
 
-    return toDocumentDto(document);
+    return toDocumentDto(
+      document,
+    );
   }
 
   public async deleteDocument(
     tenant: TenantContext,
     documentId: string,
   ): Promise<void> {
-    const { storageKeys } =
+    const {
+      storageKeys,
+    } =
       await this.dependencies.repository
         .beginDocumentDeletion(
           tenant,
@@ -390,12 +514,16 @@ export class DocumentService {
         );
 
     try {
-      await this.dependencies.removeObjects(
-        storageKeys,
-      );
-    } catch (error) {
+      await this.dependencies
+        .removeObjects(
+          storageKeys,
+        );
+    } catch (
+      error
+    ) {
       if (
-        error instanceof DocumentStorageError
+        error instanceof
+        DocumentStorageError
       ) {
         throw error;
       }
