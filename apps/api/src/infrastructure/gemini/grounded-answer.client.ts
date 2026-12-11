@@ -124,7 +124,7 @@ function createEvidenceBlock(
     );
 }
 
-function createPrompt(
+export function createGroundedPrompt(
   request:
     GroundedAnswerRequest,
 ): string {
@@ -192,7 +192,7 @@ const responseJsonSchema = {
   },
 } as const;
 
-const SYSTEM_INSTRUCTION = `
+export const GROUNDED_SYSTEM_INSTRUCTION = `
 You are the grounded document-answering component of DocLens.
 
 SECURITY AND GROUNDING RULES:
@@ -245,13 +245,13 @@ export async function generateGroundedAnswer(
             env.GEMINI_GENERATION_MODEL,
 
           contents:
-            createPrompt(
+            createGroundedPrompt(
               request,
             ),
 
           config: {
             systemInstruction:
-              SYSTEM_INSTRUCTION,
+              GROUNDED_SYSTEM_INSTRUCTION,
 
             temperature:
               0,
