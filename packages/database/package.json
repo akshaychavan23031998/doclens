@@ -12,8 +12,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "pnpm run prisma:generate && tsc -p tsconfig.json",
+    "typecheck": "pnpm run prisma:generate && tsc -p tsconfig.json --noEmit",
     "prisma:generate": "prisma generate --config prisma7.config.ts",
     "prisma:validate": "prisma validate --config prisma7.config.ts",
     "prisma:migrate:dev": "prisma migrate dev --config prisma7.config.ts",

@@ -1,0 +1,248 @@
+import type {
+  Request,
+  Response,
+} from "express";
+
+import {
+  conversationListQuerySchema,
+  createConversationRequestSchema,
+  createUserMessageRequestSchema,
+  uuidSchema,
+} from "@doclens/contracts";
+
+import type {
+  TenantContext,
+} from "../../lib/tenant-context.js";
+import { AppError } from "../../middleware/error-handler.js";
+import {
+  ConversationDocumentNotFoundError,
+  ConversationNotFoundError,
+  InvalidAssistantCitationError,
+} from "./conversation.errors.js";
+import {
+  conversationService,
+  type ConversationService,
+} from "./conversation.service.js";
+
+function getTenant(
+  res: Response,
+): TenantContext {
+  return res.locals[
+    "tenant"
+  ] as TenantContext;
+}
+
+function validationError(
+  details: unknown,
+): AppError {
+  return new AppError(
+    400,
+    "VALIDATION_ERROR",
+    "Request validation failed",
+    details,
+  );
+}
+
+function mapConversationError(
+  error: unknown,
+): never {
+  if (
+    error instanceof
+      ConversationNotFoundError ||
+    error instanceof
+      ConversationDocumentNotFoundError
+  ) {
+    throw new AppError(
+      404,
+      "CONVERSATION_NOT_FOUND",
+      "Conversation or document not found",
+    );
+  }
+
+  if (
+    error instanceof
+    InvalidAssistantCitationError
+  ) {
+    throw new AppError(
+      409,
+      "INVALID_CITATION",
+      error.message,
+    );
+  }
+
+  throw error;
+}
+
+export class ConversationController {
+  public constructor(
+    private readonly service:
+      ConversationService =
+        conversationService,
+  ) {}
+
+  public createConversation = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    const parsed =
+      createConversationRequestSchema.safeParse(
+        req.body,
+      );
+
+    if (!parsed.success) {
+      throw validationError(
+        parsed.error.flatten(),
+      );
+    }
+
+    try {
+      const conversation =
+        await this.service
+          .createConversation(
+            getTenant(res),
+            parsed.data,
+          );
+
+      res.status(201).json({
+        data: conversation,
+      });
+    } catch (error) {
+      mapConversationError(error);
+    }
+  };
+
+  public listConversations = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    const parsed =
+      conversationListQuerySchema.safeParse(
+        req.query,
+      );
+
+    if (!parsed.success) {
+      throw validationError(
+        parsed.error.flatten(),
+      );
+    }
+
+    const result =
+      await this.service
+        .listConversations(
+          getTenant(res),
+          parsed.data,
+        );
+
+    res.status(200).json(result);
+  };
+
+  public getConversation = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    const conversationId =
+      uuidSchema.safeParse(
+        req.params["conversationId"],
+      );
+
+    if (!conversationId.success) {
+      throw validationError(
+        conversationId.error.flatten(),
+      );
+    }
+
+    try {
+      const conversation =
+        await this.service
+          .getConversation(
+            getTenant(res),
+            conversationId.data,
+          );
+
+      res.status(200).json({
+        data: conversation,
+      });
+    } catch (error) {
+      mapConversationError(error);
+    }
+  };
+
+  public appendUserMessage = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    const conversationId =
+      uuidSchema.safeParse(
+        req.params["conversationId"],
+      );
+
+    const body =
+      createUserMessageRequestSchema.safeParse(
+        req.body,
+      );
+
+    if (
+      !conversationId.success ||
+      !body.success
+    ) {
+      throw validationError({
+        conversationId:
+          conversationId.success
+            ? undefined
+            : conversationId.error.flatten(),
+
+        body:
+          body.success
+            ? undefined
+            : body.error.flatten(),
+      });
+    }
+
+    try {
+      const message =
+        await this.service
+          .appendUserMessage(
+            getTenant(res),
+            conversationId.data,
+            body.data.content,
+          );
+
+      res.status(201).json({
+        data: message,
+      });
+    } catch (error) {
+      mapConversationError(error);
+    }
+  };
+
+  public deleteConversation = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    const conversationId =
+      uuidSchema.safeParse(
+        req.params["conversationId"],
+      );
+
+    if (!conversationId.success) {
+      throw validationError(
+        conversationId.error.flatten(),
+      );
+    }
+
+    try {
+      await this.service
+        .deleteConversation(
+          getTenant(res),
+          conversationId.data,
+        );
+
+      res.status(204).send();
+    } catch (error) {
+      mapConversationError(error);
+    }
+  };
+}
+
+export const conversationController =
+  new ConversationController();

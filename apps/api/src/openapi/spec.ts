@@ -139,17 +139,6 @@ export const openApiSpec = {
             bearerAuth: [],
           },
         ],
-        parameters: [
-          {
-            name: "documentId",
-            in: "path",
-            required: true,
-            schema: {
-              type: "string",
-              format: "uuid",
-            },
-          },
-        ],
         responses: {
           "200": {
             description: "Document",
@@ -168,17 +157,6 @@ export const openApiSpec = {
         security: [
           {
             bearerAuth: [],
-          },
-        ],
-        parameters: [
-          {
-            name: "documentId",
-            in: "path",
-            required: true,
-            schema: {
-              type: "string",
-              format: "uuid",
-            },
           },
         ],
         responses: {
@@ -226,7 +204,7 @@ export const openApiSpec = {
       {
         post: {
           summary:
-            "Confirm and verify a completed private Storage upload",
+            "Confirm a completed private Storage upload",
           tags: ["Documents"],
           security: [
             {
@@ -245,6 +223,123 @@ export const openApiSpec = {
             "422": {
               description:
                 "Uploaded object failed verification",
+            },
+          },
+        },
+      },
+
+    "/api/v1/conversations": {
+      post: {
+        summary:
+          "Create a conversation for one owned document",
+        tags: ["Conversations"],
+        security: [
+          {
+            bearerAuth: [],
+          },
+        ],
+        responses: {
+          "201": {
+            description:
+              "Conversation created",
+          },
+          "400": {
+            description:
+              "Invalid request",
+          },
+          "404": {
+            description:
+              "Document not found for this tenant",
+          },
+        },
+      },
+
+      get: {
+        summary:
+          "List conversations owned by the authenticated user",
+        tags: ["Conversations"],
+        security: [
+          {
+            bearerAuth: [],
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Paginated conversation list",
+          },
+        },
+      },
+    },
+
+    "/api/v1/conversations/{conversationId}":
+      {
+        get: {
+          summary:
+            "Get a conversation and its messages",
+          tags: ["Conversations"],
+          security: [
+            {
+              bearerAuth: [],
+            },
+          ],
+          responses: {
+            "200": {
+              description:
+                "Conversation details",
+            },
+            "404": {
+              description:
+                "Conversation not found",
+            },
+          },
+        },
+
+        delete: {
+          summary:
+            "Delete a conversation",
+          tags: ["Conversations"],
+          security: [
+            {
+              bearerAuth: [],
+            },
+          ],
+          responses: {
+            "204": {
+              description:
+                "Conversation deleted",
+            },
+            "404": {
+              description:
+                "Conversation not found",
+            },
+          },
+        },
+      },
+
+    "/api/v1/conversations/{conversationId}/messages":
+      {
+        post: {
+          summary:
+            "Append a user message to a conversation",
+          tags: ["Conversations"],
+          security: [
+            {
+              bearerAuth: [],
+            },
+          ],
+          responses: {
+            "201": {
+              description:
+                "User message created",
+            },
+            "400": {
+              description:
+                "Invalid message",
+            },
+            "404": {
+              description:
+                "Conversation not found",
             },
           },
         },

@@ -58,6 +58,7 @@ model Document {
   owner         UserProfile       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   versions      DocumentVersion[] @relation("DocumentVersions")
   activeVersion DocumentVersion?  @relation("ActiveDocumentVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  conversations Conversation[]
 
   @@index([ownerId, createdAt])
   @@index([ownerId, status])
@@ -83,9 +84,9 @@ model DocumentVersion {
   activatedAt     DateTime?             @map("activated_at")
   deletedAt       DateTime?             @map("deleted_at")
 
-  document         Document        @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
-  activeForDocument Document?      @relation("ActiveDocumentVersion")
-  chunks           DocumentChunk[]
+  document          Document        @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  activeForDocument Document?       @relation("ActiveDocumentVersion")
+  chunks            DocumentChunk[]
 
   @@unique([documentId, versionNumber])
   @@index([documentId, status])
@@ -93,15 +94,15 @@ model DocumentVersion {
 }
 
 model DocumentChunk {
-  id          String   @id @default(uuid()) @db.Uuid
-  versionId   String   @map("version_id") @db.Uuid
-  chunkIndex  Int      @map("chunk_index")
-  pageNumber  Int      @map("page_number")
-  content     String
-  tokenCount  Int?     @map("token_count")
-  metadata    Json?
-  embedding   Unsupported("vector(768)")?
-  createdAt   DateTime @default(now()) @map("created_at")
+  id         String   @id @default(uuid()) @db.Uuid
+  versionId  String   @map("version_id") @db.Uuid
+  chunkIndex Int      @map("chunk_index")
+  pageNumber Int      @map("page_number")
+  content    String
+  tokenCount Int?     @map("token_count")
+  metadata   Json?
+  embedding  Unsupported("vector(768)")?
+  createdAt  DateTime @default(now()) @map("created_at")
 
   version   DocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
   citations Citation[]
@@ -112,17 +113,20 @@ model DocumentChunk {
 }
 
 model Conversation {
-  id        String   @id @default(uuid()) @db.Uuid
-  ownerId   String   @map("owner_id") @db.Uuid
-  title     String?
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
+  id         String    @id @default(uuid()) @db.Uuid
+  ownerId    String    @map("owner_id") @db.Uuid
+  documentId String    @map("document_id") @db.Uuid
+  title      String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
 
   owner    UserProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  document Document    @relation(fields: [documentId], references: [id], onDelete: Cascade)
   messages Message[]
 
   @@index([ownerId, updatedAt])
+  @@index([ownerId, documentId, updatedAt])
   @@map("conversations")
 }
 

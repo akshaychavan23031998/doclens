@@ -9,6 +9,33 @@ export type {
 } from "./auth.js";
 
 export {
+  MAX_CHAT_MESSAGE_LENGTH,
+  MAX_CONVERSATION_TITLE_LENGTH,
+  citationSchema,
+  conversationDetailSchema,
+  conversationDocumentSchema,
+  conversationListQuerySchema,
+  conversationListResponseSchema,
+  conversationMessageResponseSchema,
+  conversationMessageSchema,
+  conversationResponseSchema,
+  conversationSummarySchema,
+  createConversationRequestSchema,
+  createUserMessageRequestSchema,
+  messageRoleSchema,
+} from "./conversations.js";
+
+export type {
+  CitationDto,
+  ConversationDetailDto,
+  ConversationListQuery,
+  ConversationMessageDto,
+  ConversationSummaryDto,
+  CreateConversationRequest,
+  CreateUserMessageRequest,
+} from "./conversations.js";
+
+export {
   MAX_DOCUMENT_SIZE_BYTES,
   createDocumentUploadRequestSchema,
   createDocumentUploadResponseSchema,
