@@ -11,6 +11,7 @@ import {
   notFoundHandler,
 } from "./middleware/error-handler.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
 import { openApiSpec } from "./openapi/spec.js";
 import { healthRouter } from "./routes/health.routes.js";
 
@@ -48,11 +49,15 @@ export function createApp() {
       logger,
 
       genReqId: (_req, res) =>
-        (res.locals["requestId"] as string | undefined) ?? "unknown",
+        (res.locals["requestId"] as
+          | string
+          | undefined) ?? "unknown",
     }),
   );
 
   app.use(healthRouter);
+
+  app.use(authRouter);
 
   app.get("/openapi.json", (_req, res) => {
     res.json(openApiSpec);

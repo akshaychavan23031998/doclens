@@ -12,7 +12,12 @@ const envSchema = z
       .enum(["development", "test", "production"])
       .default("development"),
 
-    PORT: z.coerce.number().int().positive().max(65535).default(4000),
+    PORT: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(65535)
+      .default(4000),
 
     DATABASE_URL: z.string().min(1),
 
@@ -28,9 +33,44 @@ const envSchema = z
       ])
       .default("info"),
 
-    CORS_ORIGIN: z.string().default("http://localhost:3000"),
+    CORS_ORIGIN: z
+      .string()
+      .default("http://localhost:3000"),
+
+    SUPABASE_URL: z
+      .string()
+      .url()
+      .optional(),
+
+    SUPABASE_PUBLISHABLE_KEY: z
+      .string()
+      .min(1)
+      .optional(),
   })
-  .passthrough();
+  .passthrough()
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV !== "production") {
+      return;
+    }
+
+    if (!value.SUPABASE_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SUPABASE_URL"],
+        message:
+          "SUPABASE_URL is required in production",
+      });
+    }
+
+    if (!value.SUPABASE_PUBLISHABLE_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SUPABASE_PUBLISHABLE_KEY"],
+        message:
+          "SUPABASE_PUBLISHABLE_KEY is required in production",
+      });
+    }
+  });
 
 const result = envSchema.safeParse(process.env);
 
@@ -40,7 +80,9 @@ if (!result.success) {
     z.treeifyError(result.error),
   );
 
-  throw new Error("Invalid environment configuration");
+  throw new Error(
+    "Invalid environment configuration",
+  );
 }
 
 export const env = result.data;

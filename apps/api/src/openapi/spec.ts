@@ -15,6 +15,16 @@ export const openApiSpec = {
     },
   ],
 
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+      },
+    },
+  },
+
   paths: {
     "/health": {
       get: {
@@ -23,7 +33,8 @@ export const openApiSpec = {
 
         responses: {
           "200": {
-            description: "API process is running",
+            description:
+              "API process is running",
           },
         },
       },
@@ -36,11 +47,39 @@ export const openApiSpec = {
 
         responses: {
           "200": {
-            description: "API dependencies are available",
+            description:
+              "API dependencies are available",
           },
 
           "503": {
-            description: "One or more dependencies are unavailable",
+            description:
+              "One or more dependencies are unavailable",
+          },
+        },
+      },
+    },
+
+    "/api/v1/auth/me": {
+      get: {
+        summary:
+          "Return the authenticated user",
+        tags: ["Authentication"],
+
+        security: [
+          {
+            bearerAuth: [],
+          },
+        ],
+
+        responses: {
+          "200": {
+            description:
+              "Authenticated user",
+          },
+
+          "401": {
+            description:
+              "Authentication required or token invalid",
           },
         },
       },

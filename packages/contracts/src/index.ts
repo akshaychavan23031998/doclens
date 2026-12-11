@@ -1,4 +1,14 @@
 export {
+  authenticatedUserSchema,
+  authMeResponseSchema,
+} from "./auth.js";
+
+export type {
+  AuthenticatedUser,
+  AuthMeResponse,
+} from "./auth.js";
+
+export {
   apiErrorResponseSchema,
   apiErrorSchema,
   isoDateTimeSchema,
