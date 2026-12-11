@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local runtime files
+*.log
+logs/
+tmp/
+temp/
+
+# Test artifacts
+playwright-report/
+test-results/
+.vitest/
+
+# Prisma / database local artifacts
+*.db
+*.db-journal
+
+# Vercel
+.vercel/
+
+# Docker local overrides
+docker-compose.override.yml
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Windows
+*.stackdump
+
+# Miscellaneous
+.cache/
+.eslintcache
