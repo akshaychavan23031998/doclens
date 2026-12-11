@@ -1,5 +1,7 @@
 import express from "express";
+
 import request from "supertest";
+
 import {
   describe,
   expect,
@@ -10,9 +12,11 @@ import {
 import {
   errorHandler,
 } from "../src/middleware/error-handler.js";
+
 import {
   requestIdMiddleware,
 } from "../src/middleware/request-id.js";
+
 import {
   ConversationController,
 } from "../src/modules/conversations/conversation.controller.js";
@@ -24,12 +28,26 @@ const tenant = {
 
 function createTestApp() {
   const service = {
-    createConversation: vi.fn(),
-    listConversations: vi.fn(),
-    getConversation: vi.fn(),
-    appendUserMessage: vi.fn(),
-    appendAssistantMessage: vi.fn(),
-    deleteConversation: vi.fn(),
+    createConversation:
+      vi.fn(),
+
+    listConversations:
+      vi.fn(),
+
+    getConversation:
+      vi.fn(),
+
+    appendUserMessage:
+      vi.fn(),
+
+    appendUserMessageAndAnswer:
+      vi.fn(),
+
+    appendAssistantMessage:
+      vi.fn(),
+
+    deleteConversation:
+      vi.fn(),
   };
 
   const controller =
@@ -37,32 +55,53 @@ function createTestApp() {
       service as never,
     );
 
-  const app = express();
+  const app =
+    express();
 
-  app.use(express.json());
-  app.use(requestIdMiddleware);
+  app.use(
+    express.json(),
+  );
 
-  app.use((_req, res, next) => {
-    res.locals["tenant"] = tenant;
-    next();
-  });
+  app.use(
+    requestIdMiddleware,
+  );
+
+  app.use(
+    (
+      _req,
+      res,
+      next,
+    ) => {
+      res.locals[
+        "tenant"
+      ] =
+        tenant;
+
+      next();
+    },
+  );
 
   app.post(
     "/conversations",
-    controller.createConversation,
+    controller
+      .createConversation,
   );
 
   app.post(
     "/conversations/:conversationId/messages",
-    controller.appendUserMessage,
+    controller
+      .appendUserMessage,
   );
 
   app.get(
     "/conversations/:conversationId",
-    controller.getConversation,
+    controller
+      .getConversation,
   );
 
-  app.use(errorHandler);
+  app.use(
+    errorHandler,
+  );
 
   return {
     app,
@@ -70,73 +109,196 @@ function createTestApp() {
   };
 }
 
-describe("conversation routes", () => {
-  it(
-    "rejects an invalid document ID when creating a conversation",
-    async () => {
-      const { app, service } =
-        createTestApp();
+describe(
+  "conversation routes",
+  () => {
+    it(
+      "rejects an invalid document ID when creating a conversation",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
 
-      const response =
-        await request(app)
-          .post("/conversations")
-          .send({
-            documentId: "not-a-uuid",
-          });
-
-      expect(response.status).toBe(400);
-
-      expect(response.body).toMatchObject({
-        error: {
-          code: "VALIDATION_ERROR",
-        },
-      });
-
-      expect(
-        service.createConversation,
-      ).not.toHaveBeenCalled();
-    },
-  );
-
-  it(
-    "rejects an empty user message",
-    async () => {
-      const { app, service } =
-        createTestApp();
-
-      const response =
-        await request(app)
-          .post(
-            "/conversations/33333333-3333-4333-8333-333333333333/messages",
+        const response =
+          await request(
+            app,
           )
-          .send({
-            content: "   ",
-          });
+            .post(
+              "/conversations",
+            )
+            .send({
+              documentId:
+                "not-a-uuid",
+            });
 
-      expect(response.status).toBe(400);
-
-      expect(
-        service.appendUserMessage,
-      ).not.toHaveBeenCalled();
-    },
-  );
-
-  it(
-    "rejects a malformed conversation ID",
-    async () => {
-      const { app, service } =
-        createTestApp();
-
-      const response =
-        await request(app).get(
-          "/conversations/not-a-uuid",
+        expect(
+          response.status,
+        ).toBe(
+          400,
         );
 
-      expect(response.status).toBe(400);
+        expect(
+          response.body,
+        ).toMatchObject({
+          error: {
+            code:
+              "VALIDATION_ERROR",
+          },
+        });
 
-      expect(
-        service.getConversation,
-      ).not.toHaveBeenCalled();
-    },
-  );
-});
+        expect(
+          service
+            .createConversation,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    it(
+      "rejects an empty user message",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
+
+        const response =
+          await request(
+            app,
+          )
+            .post(
+              "/conversations/33333333-3333-4333-8333-333333333333/messages",
+            )
+            .send({
+              content:
+                "   ",
+            });
+
+        expect(
+          response.status,
+        ).toBe(
+          400,
+        );
+
+        expect(
+          service
+            .appendUserMessageAndAnswer,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    it(
+      "returns a grounded user and assistant turn",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
+
+        service
+          .appendUserMessageAndAnswer
+          .mockResolvedValue({
+            userMessage: {
+              id:
+                "44444444-4444-4444-8444-444444444444",
+
+              role:
+                "USER",
+
+              content:
+                "What is revenue?",
+
+              createdAt:
+                new Date().toISOString(),
+
+              citations:
+                [],
+            },
+
+            assistantMessage: {
+              id:
+                "55555555-5555-4555-8555-555555555555",
+
+              role:
+                "ASSISTANT",
+
+              content:
+                "Revenue was 120 million.",
+
+              createdAt:
+                new Date().toISOString(),
+
+              citations:
+                [],
+            },
+          });
+
+        const response =
+          await request(
+            app,
+          )
+            .post(
+              "/conversations/33333333-3333-4333-8333-333333333333/messages",
+            )
+            .send({
+              content:
+                "What is revenue?",
+            });
+
+        expect(
+          response.status,
+        ).toBe(
+          201,
+        );
+
+        expect(
+          service
+            .appendUserMessageAndAnswer,
+        ).toHaveBeenCalledWith(
+          tenant,
+          "33333333-3333-4333-8333-333333333333",
+          "What is revenue?",
+        );
+
+        expect(
+          response.body.data
+            .assistantMessage.role,
+        ).toBe(
+          "ASSISTANT",
+        );
+      },
+    );
+
+    it(
+      "rejects a malformed conversation ID",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
+
+        const response =
+          await request(
+            app,
+          ).get(
+            "/conversations/not-a-uuid",
+          );
+
+        expect(
+          response.status,
+        ).toBe(
+          400,
+        );
+
+        expect(
+          service
+            .getConversation,
+        ).not.toHaveBeenCalled();
+      },
+    );
+  },
+);

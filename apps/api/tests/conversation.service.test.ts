@@ -8,6 +8,7 @@ import {
 import type {
   ConversationServiceDependencies,
 } from "../src/modules/conversations/conversation.service.js";
+
 import {
   ConversationService,
 } from "../src/modules/conversations/conversation.service.js";
@@ -24,33 +25,56 @@ const conversationId =
   "33333333-3333-4333-8333-333333333333";
 
 function createSummaryRecord() {
-  const now = new Date();
+  const now =
+    new Date();
 
   return {
-    id: conversationId,
-    ownerId: tenant.ownerId,
+    id:
+      conversationId,
+
+    ownerId:
+      tenant.ownerId,
+
     documentId,
-    title: "Annual Report",
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
+
+    title:
+      "Annual Report",
+
+    createdAt:
+      now,
+
+    updatedAt:
+      now,
+
+    deletedAt:
+      null,
 
     document: {
-      id: documentId,
-      name: "Annual Report",
-      status: "READY" as const,
+      id:
+        documentId,
+
+      name:
+        "Annual Report",
+
+      status:
+        "READY" as const,
+
       activeVersionId:
         "44444444-4444-4444-8444-444444444444",
     },
 
     _count: {
-      messages: 0,
+      messages:
+        0,
     },
   };
 }
 
 function createDependencies() {
   return {
+    answerQuestion:
+      vi.fn(),
+
     repository: {
       createConversationForTenant:
         vi.fn(),
@@ -73,184 +97,370 @@ function createDependencies() {
   };
 }
 
-describe("ConversationService", () => {
-  it(
-    "creates a conversation scoped to a document",
-    async () => {
-      const dependencies =
-        createDependencies();
+describe(
+  "ConversationService",
+  () => {
+    it(
+      "creates a conversation scoped to a document",
+      async () => {
+        const dependencies =
+          createDependencies();
 
-      dependencies.repository
-        .createConversationForTenant
-        .mockResolvedValue(
-          createSummaryRecord(),
+        dependencies.repository
+          .createConversationForTenant
+          .mockResolvedValue(
+            createSummaryRecord(),
+          );
+
+        const service =
+          new ConversationService(
+            dependencies as unknown as
+              ConversationServiceDependencies,
+          );
+
+        const result =
+          await service.createConversation(
+            tenant,
+            {
+              documentId,
+
+              title:
+                "Annual Report",
+            },
+          );
+
+        expect(
+          result.id,
+        ).toBe(
+          conversationId,
         );
 
-      const service =
-        new ConversationService(
-          dependencies as unknown as
-            ConversationServiceDependencies,
+        expect(
+          result.document.id,
+        ).toBe(
+          documentId,
         );
 
-      const result =
-        await service.createConversation(
+        expect(
+          dependencies.repository
+            .createConversationForTenant,
+        ).toHaveBeenCalledWith(
           tenant,
-          {
-            documentId,
-            title: "Annual Report",
-          },
+          documentId,
+          "Annual Report",
         );
+      },
+    );
 
-      expect(result.id).toBe(
-        conversationId,
-      );
+    it(
+      "creates a fallback title from the first user message",
+      async () => {
+        const dependencies =
+          createDependencies();
 
-      expect(result.document.id).toBe(
-        documentId,
-      );
+        const now =
+          new Date();
 
-      expect(
-        dependencies.repository
-          .createConversationForTenant,
-      ).toHaveBeenCalledWith(
-        tenant,
-        documentId,
-        "Annual Report",
-      );
-    },
-  );
-
-  it(
-    "creates a fallback title from the first user message",
-    async () => {
-      const dependencies =
-        createDependencies();
-
-      const now = new Date();
-
-      dependencies.repository
-        .appendUserMessage
-        .mockResolvedValue({
-          id:
-            "55555555-5555-4555-8555-555555555555",
-
-          conversationId,
-
-          role: "USER" as const,
-
-          content:
-            "What is the total revenue?",
-
-          createdAt: now,
-
-          citations: [],
-        });
-
-      const service =
-        new ConversationService(
-          dependencies as unknown as
-            ConversationServiceDependencies,
-        );
-
-      await service.appendUserMessage(
-        tenant,
-        conversationId,
-        "What is the total revenue?",
-      );
-
-      expect(
-        dependencies.repository
-          .appendUserMessage,
-      ).toHaveBeenCalledWith(
-        tenant,
-        conversationId,
-        "What is the total revenue?",
-        "What is the total revenue?",
-      );
-    },
-  );
-
-  it(
-    "truncates long generated titles",
-    async () => {
-      const dependencies =
-        createDependencies();
-
-      dependencies.repository
-        .appendUserMessage
-        .mockResolvedValue({
-          id:
-            "55555555-5555-4555-8555-555555555555",
-
-          conversationId,
-
-          role: "USER" as const,
-
-          content: "x".repeat(100),
-
-          createdAt: new Date(),
-
-          citations: [],
-        });
-
-      const service =
-        new ConversationService(
-          dependencies as unknown as
-            ConversationServiceDependencies,
-        );
-
-      await service.appendUserMessage(
-        tenant,
-        conversationId,
-        "x".repeat(100),
-      );
-
-      const call =
         dependencies.repository
           .appendUserMessage
-          .mock.calls[0];
+          .mockResolvedValue({
+            id:
+              "55555555-5555-4555-8555-555555555555",
 
-      const generatedTitle =
-        call?.[3] as string;
+            conversationId,
 
-      expect(generatedTitle.length).toBe(
-        80,
-      );
+            role:
+              "USER" as const,
 
-      expect(
-        generatedTitle.endsWith("..."),
-      ).toBe(true);
-    },
-  );
+            content:
+              "What is the total revenue?",
 
-  it(
-    "delegates conversation deletion using the tenant context",
-    async () => {
-      const dependencies =
-        createDependencies();
+            createdAt:
+              now,
 
-      dependencies.repository
-        .deleteConversationForTenant
-        .mockResolvedValue(undefined);
+            citations:
+              [],
+          });
 
-      const service =
-        new ConversationService(
-          dependencies as unknown as
-            ConversationServiceDependencies,
+        const service =
+          new ConversationService(
+            dependencies as unknown as
+              ConversationServiceDependencies,
+          );
+
+        await service.appendUserMessage(
+          tenant,
+          conversationId,
+          "What is the total revenue?",
         );
 
-      await service.deleteConversation(
-        tenant,
-        conversationId,
-      );
+        expect(
+          dependencies.repository
+            .appendUserMessage,
+        ).toHaveBeenCalledWith(
+          tenant,
+          conversationId,
+          "What is the total revenue?",
+          "What is the total revenue?",
+        );
+      },
+    );
 
-      expect(
+    it(
+      "truncates long generated titles",
+      async () => {
+        const dependencies =
+          createDependencies();
+
         dependencies.repository
-          .deleteConversationForTenant,
-      ).toHaveBeenCalledWith(
-        tenant,
-        conversationId,
-      );
-    },
-  );
-});
+          .appendUserMessage
+          .mockResolvedValue({
+            id:
+              "55555555-5555-4555-8555-555555555555",
+
+            conversationId,
+
+            role:
+              "USER" as const,
+
+            content:
+              "x".repeat(
+                100,
+              ),
+
+            createdAt:
+              new Date(),
+
+            citations:
+              [],
+          });
+
+        const service =
+          new ConversationService(
+            dependencies as unknown as
+              ConversationServiceDependencies,
+          );
+
+        await service.appendUserMessage(
+          tenant,
+          conversationId,
+          "x".repeat(
+            100,
+          ),
+        );
+
+        const call =
+          dependencies.repository
+            .appendUserMessage
+            .mock.calls[0];
+
+        const generatedTitle =
+          call?.[3] as string;
+
+        expect(
+          generatedTitle.length,
+        ).toBe(
+          80,
+        );
+
+        expect(
+          generatedTitle.endsWith(
+            "...",
+          ),
+        ).toBe(
+          true,
+        );
+      },
+    );
+
+    it(
+      "persists the user question before requesting the grounded assistant answer",
+      async () => {
+        const dependencies =
+          createDependencies();
+
+        const userCreatedAt =
+          new Date(
+            "2026-12-11T12:00:00.000Z",
+          );
+
+        const assistantCreatedAt =
+          new Date(
+            "2026-12-11T12:00:01.000Z",
+          );
+
+        dependencies.repository
+          .appendUserMessage
+          .mockResolvedValue({
+            id:
+              "55555555-5555-4555-8555-555555555555",
+
+            conversationId,
+
+            role:
+              "USER" as const,
+
+            content:
+              "What is the revenue?",
+
+            createdAt:
+              userCreatedAt,
+
+            citations:
+              [],
+          });
+
+        dependencies
+          .answerQuestion
+          .mockResolvedValue({
+            id:
+              "66666666-6666-4666-8666-666666666666",
+
+            conversationId,
+
+            role:
+              "ASSISTANT" as const,
+
+            content:
+              "Revenue was 120 million.",
+
+            createdAt:
+              assistantCreatedAt,
+
+            citations:
+              [],
+          });
+
+        const service =
+          new ConversationService(
+            dependencies as unknown as
+              ConversationServiceDependencies,
+          );
+
+        const result =
+          await service
+            .appendUserMessageAndAnswer(
+              tenant,
+              conversationId,
+              "What is the revenue?",
+            );
+
+        expect(
+          result.userMessage,
+        ).toEqual({
+          id:
+            "55555555-5555-4555-8555-555555555555",
+
+          role:
+            "USER",
+
+          content:
+            "What is the revenue?",
+
+          createdAt:
+            userCreatedAt.toISOString(),
+
+          citations:
+            [],
+        });
+
+        expect(
+          result.assistantMessage,
+        ).toEqual({
+          id:
+            "66666666-6666-4666-8666-666666666666",
+
+          role:
+            "ASSISTANT",
+
+          content:
+            "Revenue was 120 million.",
+
+          createdAt:
+            assistantCreatedAt.toISOString(),
+
+          citations:
+            [],
+        });
+
+        expect(
+          dependencies.repository
+            .appendUserMessage,
+        ).toHaveBeenCalledWith(
+          tenant,
+          conversationId,
+          "What is the revenue?",
+          "What is the revenue?",
+        );
+
+        expect(
+          dependencies
+            .answerQuestion,
+        ).toHaveBeenCalledWith(
+          tenant,
+          conversationId,
+          "What is the revenue?",
+        );
+
+        const userMessageCallOrder =
+          dependencies.repository
+            .appendUserMessage
+            .mock
+            .invocationCallOrder[0];
+
+        const answerCallOrder =
+          dependencies
+            .answerQuestion
+            .mock
+            .invocationCallOrder[0];
+
+        expect(
+          userMessageCallOrder,
+        ).toBeDefined();
+
+        expect(
+          answerCallOrder,
+        ).toBeDefined();
+
+        expect(
+          userMessageCallOrder!,
+        ).toBeLessThan(
+          answerCallOrder!,
+        );
+      },
+    );
+
+    it(
+      "delegates conversation deletion using the tenant context",
+      async () => {
+        const dependencies =
+          createDependencies();
+
+        dependencies.repository
+          .deleteConversationForTenant
+          .mockResolvedValue(
+            undefined,
+          );
+
+        const service =
+          new ConversationService(
+            dependencies as unknown as
+              ConversationServiceDependencies,
+          );
+
+        await service.deleteConversation(
+          tenant,
+          conversationId,
+        );
+
+        expect(
+          dependencies.repository
+            .deleteConversationForTenant,
+        ).toHaveBeenCalledWith(
+          tenant,
+          conversationId,
+        );
+      },
+    );
+  },
+);

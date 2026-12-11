@@ -55,9 +55,13 @@ export const citationSchema =
   z
     .object({
       id: uuidSchema,
-      chunkId: uuidSchema,
+
+      chunkId:
+        uuidSchema,
+
       quote:
         z.string().min(1),
+
       pageNumber:
         z
           .number()
@@ -70,12 +74,16 @@ export const conversationMessageSchema =
   z
     .object({
       id: uuidSchema,
+
       role:
         messageRoleSchema,
+
       content:
         z.string(),
+
       createdAt:
         isoDateTimeSchema,
+
       citations:
         z.array(
           citationSchema,
@@ -83,13 +91,29 @@ export const conversationMessageSchema =
     })
     .strict();
 
+export const conversationTurnSchema =
+  z
+    .object({
+      userMessage:
+        conversationMessageSchema,
+
+      assistantMessage:
+        conversationMessageSchema,
+    })
+    .strict();
+
 export const conversationDocumentSchema =
   z
     .object({
-      id: uuidSchema,
-      name: z.string(),
+      id:
+        uuidSchema,
+
+      name:
+        z.string(),
+
       status:
         documentStatusSchema,
+
       activeVersionId:
         uuidSchema.nullable(),
     })
@@ -98,7 +122,9 @@ export const conversationDocumentSchema =
 export const conversationSummarySchema =
   z
     .object({
-      id: uuidSchema,
+      id:
+        uuidSchema,
+
       title:
         z.string().nullable(),
 
@@ -122,7 +148,8 @@ export const conversationSummarySchema =
 export const conversationDetailSchema =
   conversationSummarySchema
     .omit({
-      messageCount: true,
+      messageCount:
+        true,
     })
     .extend({
       messages:
@@ -198,6 +225,14 @@ export const conversationMessageResponseSchema =
     })
     .strict();
 
+export const conversationTurnResponseSchema =
+  z
+    .object({
+      data:
+        conversationTurnSchema,
+    })
+    .strict();
+
 export type CreateConversationRequest =
   z.infer<
     typeof createConversationRequestSchema
@@ -211,6 +246,11 @@ export type CreateUserMessageRequest =
 export type ConversationMessageDto =
   z.infer<
     typeof conversationMessageSchema
+  >;
+
+export type ConversationTurnDto =
+  z.infer<
+    typeof conversationTurnSchema
   >;
 
 export type ConversationSummaryDto =

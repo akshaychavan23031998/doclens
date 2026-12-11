@@ -27,8 +27,22 @@ let client:
   | GoogleGenAI
   | undefined;
 
+function assertLiveEmbeddingAllowed():
+  void {
+  if (
+    env.NODE_ENV ===
+    "test"
+  ) {
+    throw new EmbeddingProviderError(
+      "Live Gemini embedding calls are disabled during automated tests",
+    );
+  }
+}
+
 function getClient():
   GoogleGenAI {
+  assertLiveEmbeddingAllowed();
+
   if (
     !env.GEMINI_API_KEY
   ) {
@@ -46,56 +60,11 @@ function getClient():
   return client;
 }
 
-function createDocumentInput(
-  input:
-    EmbeddingDocumentInput,
-): string {
-  return [
-    `title: ${input.title}`,
-    `text: ${input.content}`,
-  ].join(" | ");
-}
-
-async function embedOne(
-  input:
-    EmbeddingDocumentInput,
-): Promise<number[]> {
-  let response;
-
-  try {
-    response =
-      await getClient()
-        .models
-        .embedContent({
-          model:
-            env.GEMINI_EMBEDDING_MODEL,
-
-          contents:
-            createDocumentInput(
-              input,
-            ),
-
-          config: {
-            outputDimensionality:
-              env.GEMINI_EMBEDDING_DIMENSIONS,
-
-            abortSignal:
-              AbortSignal.timeout(
-                env.GEMINI_EMBEDDING_TIMEOUT_MS,
-              ),
-          },
-        });
-  } catch {
-    throw new EmbeddingProviderError(
-      "Gemini embedding request failed",
-    );
-  }
-
-  const values =
-    response
-      .embeddings?.[0]
-      ?.values;
-
+function validateEmbedding(
+  values:
+    | number[]
+    | undefined,
+): number[] {
   if (
     !values ||
     values.length !==
@@ -124,12 +93,128 @@ async function embedOne(
   return values;
 }
 
+async function embedDocument(
+  input:
+    EmbeddingDocumentInput,
+): Promise<number[]> {
+  let response;
+
+  try {
+    response =
+      await getClient()
+        .models
+        .embedContent({
+          model:
+            env.GEMINI_EMBEDDING_MODEL,
+
+          contents:
+            input.content,
+
+          config: {
+            taskType:
+              "RETRIEVAL_DOCUMENT",
+
+            title:
+              input.title,
+
+            outputDimensionality:
+              env.GEMINI_EMBEDDING_DIMENSIONS,
+
+            abortSignal:
+              AbortSignal.timeout(
+                env.GEMINI_EMBEDDING_TIMEOUT_MS,
+              ),
+          },
+        });
+  } catch (
+    error
+  ) {
+    if (
+      error instanceof
+      EmbeddingProviderError
+    ) {
+      throw error;
+    }
+
+    throw new EmbeddingProviderError(
+      "Gemini document embedding request failed",
+    );
+  }
+
+  return validateEmbedding(
+    response
+      .embeddings?.[0]
+      ?.values,
+  );
+}
+
+export async function embedQuery(
+  query: string,
+): Promise<number[]> {
+  const normalized =
+    query.trim();
+
+  if (!normalized) {
+    throw new EmbeddingProviderError(
+      "Embedding query cannot be empty",
+    );
+  }
+
+  let response;
+
+  try {
+    response =
+      await getClient()
+        .models
+        .embedContent({
+          model:
+            env.GEMINI_EMBEDDING_MODEL,
+
+          contents:
+            normalized,
+
+          config: {
+            taskType:
+              "RETRIEVAL_QUERY",
+
+            outputDimensionality:
+              env.GEMINI_EMBEDDING_DIMENSIONS,
+
+            abortSignal:
+              AbortSignal.timeout(
+                env.GEMINI_EMBEDDING_TIMEOUT_MS,
+              ),
+          },
+        });
+  } catch (
+    error
+  ) {
+    if (
+      error instanceof
+      EmbeddingProviderError
+    ) {
+      throw error;
+    }
+
+    throw new EmbeddingProviderError(
+      "Gemini query embedding request failed",
+    );
+  }
+
+  return validateEmbedding(
+    response
+      .embeddings?.[0]
+      ?.values,
+  );
+}
+
 export async function embedDocuments(
   inputs:
     EmbeddingDocumentInput[],
 ): Promise<number[][]> {
   if (
-    inputs.length === 0
+    inputs.length ===
+    0
   ) {
     return [];
   }
@@ -167,7 +252,7 @@ export async function embedDocuments(
       }
 
       results[index] =
-        await embedOne(
+        await embedDocument(
           input,
         );
     }

@@ -3,13 +3,20 @@ import type {
   ConversationListQuery,
   ConversationMessageDto,
   ConversationSummaryDto,
+  ConversationTurnDto,
   CreateConversationRequest,
 } from "@doclens/contracts";
 
 import type {
   TenantContext,
 } from "../../lib/tenant-context.js";
+
+import {
+  groundedChatService,
+} from "./grounded-chat.service.js";
+
 import * as repository from "./conversation.repository.js";
+
 import type {
   AppendAssistantMessageInput,
 } from "./conversation.types.js";
@@ -20,62 +27,108 @@ function createFallbackTitle(
   const normalized =
     content
       .trim()
-      .replace(/\s+/g, " ");
+      .replace(
+        /\s+/g,
+        " ",
+      );
 
-  if (normalized.length <= 80) {
+  if (
+    normalized.length <=
+    80
+  ) {
     return normalized;
   }
 
-  return `${normalized.slice(0, 77)}...`;
+  return `${normalized.slice(
+    0,
+    77,
+  )}...`;
 }
 
 function toMessageDto(
   message: {
     id: string;
-    role: "USER" | "ASSISTANT";
-    content: string;
-    createdAt: Date;
+
+    role:
+      | "USER"
+      | "ASSISTANT";
+
+    content:
+      string;
+
+    createdAt:
+      Date;
 
     citations: Array<{
       id: string;
-      chunkId: string;
-      quote: string;
+
+      chunkId:
+        string;
+
+      quote:
+        string;
 
       chunk: {
-        pageNumber: number;
+        pageNumber:
+          number;
       };
     }>;
   },
 ): ConversationMessageDto {
   return {
-    id: message.id,
-    role: message.role,
-    content: message.content,
+    id:
+      message.id,
+
+    role:
+      message.role,
+
+    content:
+      message.content,
+
     createdAt:
       message.createdAt.toISOString(),
 
-    citations: message.citations.map(
-      (citation) => ({
-        id: citation.id,
-        chunkId: citation.chunkId,
-        quote: citation.quote,
-        pageNumber:
-          citation.chunk.pageNumber,
-      }),
-    ),
+    citations:
+      message.citations.map(
+        (
+          citation,
+        ) => ({
+          id:
+            citation.id,
+
+          chunkId:
+            citation.chunkId,
+
+          quote:
+            citation.quote,
+
+          pageNumber:
+            citation.chunk.pageNumber,
+        }),
+      ),
   };
 }
 
 function toConversationSummaryDto(
   conversation: {
     id: string;
-    title: string | null;
-    createdAt: Date;
-    updatedAt: Date;
+
+    title:
+      string | null;
+
+    createdAt:
+      Date;
+
+    updatedAt:
+      Date;
 
     document: {
-      id: string;
-      name: string;
+      id:
+        string;
+
+      name:
+        string;
+
       status:
         | "PENDING_UPLOAD"
         | "UPLOADED"
@@ -85,22 +138,33 @@ function toConversationSummaryDto(
         | "DELETING"
         | "DELETED";
 
-      activeVersionId: string | null;
+      activeVersionId:
+        string | null;
     };
 
     _count: {
-      messages: number;
+      messages:
+        number;
     };
   },
 ): ConversationSummaryDto {
   return {
-    id: conversation.id,
-    title: conversation.title,
+    id:
+      conversation.id,
+
+    title:
+      conversation.title,
 
     document: {
-      id: conversation.document.id,
-      name: conversation.document.name,
-      status: conversation.document.status,
+      id:
+        conversation.document.id,
+
+      name:
+        conversation.document.name,
+
+      status:
+        conversation.document.status,
+
       activeVersionId:
         conversation.document
           .activeVersionId,
@@ -120,13 +184,23 @@ function toConversationSummaryDto(
 function toConversationDetailDto(
   conversation: {
     id: string;
-    title: string | null;
-    createdAt: Date;
-    updatedAt: Date;
+
+    title:
+      string | null;
+
+    createdAt:
+      Date;
+
+    updatedAt:
+      Date;
 
     document: {
-      id: string;
-      name: string;
+      id:
+        string;
+
+      name:
+        string;
+
       status:
         | "PENDING_UPLOAD"
         | "UPLOADED"
@@ -136,35 +210,59 @@ function toConversationDetailDto(
         | "DELETING"
         | "DELETED";
 
-      activeVersionId: string | null;
+      activeVersionId:
+        string | null;
     };
 
     messages: Array<{
-      id: string;
-      role: "USER" | "ASSISTANT";
-      content: string;
-      createdAt: Date;
+      id:
+        string;
+
+      role:
+        | "USER"
+        | "ASSISTANT";
+
+      content:
+        string;
+
+      createdAt:
+        Date;
 
       citations: Array<{
-        id: string;
-        chunkId: string;
-        quote: string;
+        id:
+          string;
+
+        chunkId:
+          string;
+
+        quote:
+          string;
 
         chunk: {
-          pageNumber: number;
+          pageNumber:
+            number;
         };
       }>;
     }>;
   },
 ): ConversationDetailDto {
   return {
-    id: conversation.id,
-    title: conversation.title,
+    id:
+      conversation.id,
+
+    title:
+      conversation.title,
 
     document: {
-      id: conversation.document.id,
-      name: conversation.document.name,
-      status: conversation.document.status,
+      id:
+        conversation.document.id,
+
+      name:
+        conversation.document.name,
+
+      status:
+        conversation.document.status,
+
       activeVersionId:
         conversation.document
           .activeVersionId,
@@ -184,12 +282,38 @@ function toConversationDetailDto(
 }
 
 export interface ConversationServiceDependencies {
-  repository: typeof repository;
+  repository:
+    typeof repository;
+
+  answerQuestion(
+    tenant: TenantContext,
+    conversationId: string,
+    question: string,
+  ): Promise<
+    Awaited<
+      ReturnType<
+        typeof repository.appendAssistantMessage
+      >
+    >
+  >;
 }
 
 const defaultDependencies:
   ConversationServiceDependencies = {
     repository,
+
+    answerQuestion:
+      (
+        tenant,
+        conversationId,
+        question,
+      ) =>
+        groundedChatService
+          .answerQuestion(
+            tenant,
+            conversationId,
+            question,
+          ),
   };
 
 export class ConversationService {
@@ -235,12 +359,18 @@ export class ConversationService {
         ),
 
       pagination: {
-        page: query.page,
-        limit: query.limit,
-        total: result.total,
+        page:
+          query.page,
+
+        limit:
+          query.limit,
+
+        total:
+          result.total,
 
         totalPages:
-          result.total === 0
+          result.total ===
+          0
             ? 0
             : Math.ceil(
                 result.total /
@@ -277,10 +407,51 @@ export class ConversationService {
           tenant,
           conversationId,
           content,
-          createFallbackTitle(content),
+          createFallbackTitle(
+            content,
+          ),
         );
 
-    return toMessageDto(message);
+    return toMessageDto(
+      message,
+    );
+  }
+
+  public async appendUserMessageAndAnswer(
+    tenant: TenantContext,
+    conversationId: string,
+    content: string,
+  ): Promise<ConversationTurnDto> {
+    const userMessage =
+      await this.dependencies.repository
+        .appendUserMessage(
+          tenant,
+          conversationId,
+          content,
+          createFallbackTitle(
+            content,
+          ),
+        );
+
+    const assistantMessage =
+      await this.dependencies
+        .answerQuestion(
+          tenant,
+          conversationId,
+          content,
+        );
+
+    return {
+      userMessage:
+        toMessageDto(
+          userMessage,
+        ),
+
+      assistantMessage:
+        toMessageDto(
+          assistantMessage,
+        ),
+    };
   }
 
   public async appendAssistantMessage(
@@ -296,7 +467,9 @@ export class ConversationService {
           input,
         );
 
-    return toMessageDto(message);
+    return toMessageDto(
+      message,
+    );
   }
 
   public async deleteConversation(

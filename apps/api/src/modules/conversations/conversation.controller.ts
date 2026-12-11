@@ -13,12 +13,22 @@ import {
 import type {
   TenantContext,
 } from "../../lib/tenant-context.js";
-import { AppError } from "../../middleware/error-handler.js";
+
 import {
+  AppError,
+} from "../../middleware/error-handler.js";
+
+import {
+  RetrievalUnavailableError,
+} from "../retrieval/retrieval.errors.js";
+
+import {
+  ConversationDocumentChangedError,
   ConversationDocumentNotFoundError,
   ConversationNotFoundError,
   InvalidAssistantCitationError,
 } from "./conversation.errors.js";
+
 import {
   conversationService,
   type ConversationService,
@@ -61,6 +71,28 @@ function mapConversationError(
 
   if (
     error instanceof
+    RetrievalUnavailableError
+  ) {
+    throw new AppError(
+      409,
+      "DOCUMENT_NOT_READY",
+      error.message,
+    );
+  }
+
+  if (
+    error instanceof
+    ConversationDocumentChangedError
+  ) {
+    throw new AppError(
+      409,
+      "DOCUMENT_CHANGED",
+      "The document changed while the answer was being generated. Please retry.",
+    );
+  }
+
+  if (
+    error instanceof
     InvalidAssistantCitationError
   ) {
     throw new AppError(
@@ -89,7 +121,9 @@ export class ConversationController {
         req.body,
       );
 
-    if (!parsed.success) {
+    if (
+      !parsed.success
+    ) {
       throw validationError(
         parsed.error.flatten(),
       );
@@ -99,15 +133,24 @@ export class ConversationController {
       const conversation =
         await this.service
           .createConversation(
-            getTenant(res),
+            getTenant(
+              res,
+            ),
             parsed.data,
           );
 
-      res.status(201).json({
-        data: conversation,
+      res.status(
+        201,
+      ).json({
+        data:
+          conversation,
       });
-    } catch (error) {
-      mapConversationError(error);
+    } catch (
+      error
+    ) {
+      mapConversationError(
+        error,
+      );
     }
   };
 
@@ -120,7 +163,9 @@ export class ConversationController {
         req.query,
       );
 
-    if (!parsed.success) {
+    if (
+      !parsed.success
+    ) {
       throw validationError(
         parsed.error.flatten(),
       );
@@ -129,11 +174,17 @@ export class ConversationController {
     const result =
       await this.service
         .listConversations(
-          getTenant(res),
+          getTenant(
+            res,
+          ),
           parsed.data,
         );
 
-    res.status(200).json(result);
+    res.status(
+      200,
+    ).json(
+      result,
+    );
   };
 
   public getConversation = async (
@@ -142,10 +193,14 @@ export class ConversationController {
   ): Promise<void> => {
     const conversationId =
       uuidSchema.safeParse(
-        req.params["conversationId"],
+        req.params[
+          "conversationId"
+        ],
       );
 
-    if (!conversationId.success) {
+    if (
+      !conversationId.success
+    ) {
       throw validationError(
         conversationId.error.flatten(),
       );
@@ -155,15 +210,24 @@ export class ConversationController {
       const conversation =
         await this.service
           .getConversation(
-            getTenant(res),
+            getTenant(
+              res,
+            ),
             conversationId.data,
           );
 
-      res.status(200).json({
-        data: conversation,
+      res.status(
+        200,
+      ).json({
+        data:
+          conversation,
       });
-    } catch (error) {
-      mapConversationError(error);
+    } catch (
+      error
+    ) {
+      mapConversationError(
+        error,
+      );
     }
   };
 
@@ -173,7 +237,9 @@ export class ConversationController {
   ): Promise<void> => {
     const conversationId =
       uuidSchema.safeParse(
-        req.params["conversationId"],
+        req.params[
+          "conversationId"
+        ],
       );
 
     const body =
@@ -199,19 +265,28 @@ export class ConversationController {
     }
 
     try {
-      const message =
+      const turn =
         await this.service
-          .appendUserMessage(
-            getTenant(res),
+          .appendUserMessageAndAnswer(
+            getTenant(
+              res,
+            ),
             conversationId.data,
             body.data.content,
           );
 
-      res.status(201).json({
-        data: message,
+      res.status(
+        201,
+      ).json({
+        data:
+          turn,
       });
-    } catch (error) {
-      mapConversationError(error);
+    } catch (
+      error
+    ) {
+      mapConversationError(
+        error,
+      );
     }
   };
 
@@ -221,10 +296,14 @@ export class ConversationController {
   ): Promise<void> => {
     const conversationId =
       uuidSchema.safeParse(
-        req.params["conversationId"],
+        req.params[
+          "conversationId"
+        ],
       );
 
-    if (!conversationId.success) {
+    if (
+      !conversationId.success
+    ) {
       throw validationError(
         conversationId.error.flatten(),
       );
@@ -233,13 +312,21 @@ export class ConversationController {
     try {
       await this.service
         .deleteConversation(
-          getTenant(res),
+          getTenant(
+            res,
+          ),
           conversationId.data,
         );
 
-      res.status(204).send();
-    } catch (error) {
-      mapConversationError(error);
+      res.status(
+        204,
+      ).send();
+    } catch (
+      error
+    ) {
+      mapConversationError(
+        error,
+      );
     }
   };
 }

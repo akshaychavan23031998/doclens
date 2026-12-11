@@ -1,5 +1,6 @@
 import {
   DocumentStatus,
+  DocumentVersionStatus,
   MessageRole,
   prisma,
 } from "@doclens/database";
@@ -7,14 +8,18 @@ import {
 import type {
   TenantContext,
 } from "../../lib/tenant-context.js";
+
 import {
   tenantWhere,
 } from "../../lib/tenant-repository.js";
+
 import {
+  ConversationDocumentChangedError,
   ConversationDocumentNotFoundError,
   ConversationNotFoundError,
   InvalidAssistantCitationError,
 } from "./conversation.errors.js";
+
 import type {
   AppendAssistantMessageInput,
 } from "./conversation.types.js";
@@ -22,16 +27,24 @@ import type {
 const conversationSummaryInclude = {
   document: {
     select: {
-      id: true,
-      name: true,
-      status: true,
-      activeVersionId: true,
+      id:
+        true,
+
+      name:
+        true,
+
+      status:
+        true,
+
+      activeVersionId:
+        true,
     },
   },
 
   _count: {
     select: {
-      messages: true,
+      messages:
+        true,
     },
   },
 };
@@ -39,28 +52,38 @@ const conversationSummaryInclude = {
 const conversationDetailInclude = {
   document: {
     select: {
-      id: true,
-      name: true,
-      status: true,
-      activeVersionId: true,
+      id:
+        true,
+
+      name:
+        true,
+
+      status:
+        true,
+
+      activeVersionId:
+        true,
     },
   },
 
   messages: {
     orderBy: {
-      createdAt: "asc" as const,
+      createdAt:
+        "asc" as const,
     },
 
     include: {
       citations: {
         orderBy: {
-          createdAt: "asc" as const,
+          createdAt:
+            "asc" as const,
         },
 
         include: {
           chunk: {
             select: {
-              pageNumber: true,
+              pageNumber:
+                true,
             },
           },
         },
@@ -69,46 +92,70 @@ const conversationDetailInclude = {
   },
 };
 
+interface LockedDocumentRow {
+  id: string;
+  activeVersionId: string;
+}
+
 export async function createConversationForTenant(
   tenant: TenantContext,
   documentId: string,
   title?: string,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const document =
-      await tx.document.findFirst({
-        where: {
-          id: documentId,
-          ...tenantWhere(tenant),
-          deletedAt: null,
+  return prisma.$transaction(
+    async (
+      tx,
+    ) => {
+      const document =
+        await tx.document.findFirst({
+          where: {
+            id:
+              documentId,
 
-          status: {
-            notIn: [
-              DocumentStatus.DELETING,
-              DocumentStatus.DELETED,
-            ],
+            ...tenantWhere(
+              tenant,
+            ),
+
+            deletedAt:
+              null,
+
+            status: {
+              notIn: [
+                DocumentStatus.DELETING,
+                DocumentStatus.DELETED,
+              ],
+            },
           },
+
+          select: {
+            id:
+              true,
+          },
+        });
+
+      if (
+        !document
+      ) {
+        throw new ConversationDocumentNotFoundError();
+      }
+
+      return tx.conversation.create({
+        data: {
+          ownerId:
+            tenant.ownerId,
+
+          documentId,
+
+          title:
+            title ??
+            null,
         },
 
-        select: {
-          id: true,
-        },
+        include:
+          conversationSummaryInclude,
       });
-
-    if (!document) {
-      throw new ConversationDocumentNotFoundError();
-    }
-
-    return tx.conversation.create({
-      data: {
-        ownerId: tenant.ownerId,
-        documentId,
-        title: title ?? null,
-      },
-
-      include: conversationSummaryInclude,
-    });
-  });
+    },
+  );
 }
 
 export async function listConversationsForTenant(
@@ -116,14 +163,26 @@ export async function listConversationsForTenant(
   page: number,
   limit: number,
 ) {
-  const skip = (page - 1) * limit;
+  const skip =
+    (
+      page -
+      1
+    ) *
+    limit;
 
   const where = {
-    ...tenantWhere(tenant),
-    deletedAt: null,
+    ...tenantWhere(
+      tenant,
+    ),
+
+    deletedAt:
+      null,
   };
 
-  const [conversations, total] =
+  const [
+    conversations,
+    total,
+  ] =
     await prisma.$transaction([
       prisma.conversation.findMany({
         where,
@@ -132,11 +191,13 @@ export async function listConversationsForTenant(
           conversationSummaryInclude,
 
         orderBy: {
-          updatedAt: "desc",
+          updatedAt:
+            "desc",
         },
 
         skip,
-        take: limit,
+        take:
+          limit,
       }),
 
       prisma.conversation.count({
@@ -157,16 +218,24 @@ export async function getConversationForTenant(
   const conversation =
     await prisma.conversation.findFirst({
       where: {
-        id: conversationId,
-        ...tenantWhere(tenant),
-        deletedAt: null,
+        id:
+          conversationId,
+
+        ...tenantWhere(
+          tenant,
+        ),
+
+        deletedAt:
+          null,
       },
 
       include:
         conversationDetailInclude,
     });
 
-  if (!conversation) {
+  if (
+    !conversation
+  ) {
     throw new ConversationNotFoundError();
   }
 
@@ -179,64 +248,88 @@ export async function appendUserMessage(
   content: string,
   fallbackTitle: string,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const conversation =
-      await tx.conversation.findFirst({
-        where: {
-          id: conversationId,
-          ...tenantWhere(tenant),
-          deletedAt: null,
-        },
+  return prisma.$transaction(
+    async (
+      tx,
+    ) => {
+      const conversation =
+        await tx.conversation.findFirst({
+          where: {
+            id:
+              conversationId,
 
-        select: {
-          id: true,
-          title: true,
-        },
-      });
+            ...tenantWhere(
+              tenant,
+            ),
 
-    if (!conversation) {
-      throw new ConversationNotFoundError();
-    }
+            deletedAt:
+              null,
+          },
 
-    const message =
-      await tx.message.create({
-        data: {
-          conversationId,
-          role: MessageRole.USER,
-          content,
-        },
+          select: {
+            id:
+              true,
 
-        include: {
-          citations: {
-            include: {
-              chunk: {
-                select: {
-                  pageNumber: true,
+            title:
+              true,
+          },
+        });
+
+      if (
+        !conversation
+      ) {
+        throw new ConversationNotFoundError();
+      }
+
+      const message =
+        await tx.message.create({
+          data: {
+            conversationId,
+
+            role:
+              MessageRole.USER,
+
+            content,
+          },
+
+          include: {
+            citations: {
+              include: {
+                chunk: {
+                  select: {
+                    pageNumber:
+                      true,
+                  },
                 },
               },
             },
           },
+        });
+
+      await tx.conversation.update({
+        where: {
+          id:
+            conversationId,
+        },
+
+        data: {
+          updatedAt:
+            new Date(),
+
+          ...(
+            conversation.title
+              ? {}
+              : {
+                  title:
+                    fallbackTitle,
+                }
+          ),
         },
       });
 
-    await tx.conversation.update({
-      where: {
-        id: conversationId,
-      },
-
-      data: {
-        updatedAt: new Date(),
-
-        ...(conversation.title
-          ? {}
-          : {
-              title: fallbackTitle,
-            }),
-      },
-    });
-
-    return message;
-  });
+      return message;
+    },
+  );
 }
 
 export async function appendAssistantMessage(
@@ -244,149 +337,235 @@ export async function appendAssistantMessage(
   conversationId: string,
   input: AppendAssistantMessageInput,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const conversation =
-      await tx.conversation.findFirst({
-        where: {
-          id: conversationId,
-          ...tenantWhere(tenant),
-          deletedAt: null,
-        },
-
-        select: {
-          id: true,
-          documentId: true,
-        },
-      });
-
-    if (!conversation) {
-      throw new ConversationNotFoundError();
-    }
-
-    const citationByChunkId = new Map<
-      string,
-      string
-    >();
-
-    for (const citation of input.citations) {
-      citationByChunkId.set(
-        citation.chunkId,
-        citation.quote,
-      );
-    }
-
-    const citationChunkIds = [
-      ...citationByChunkId.keys(),
-    ];
-
-    if (citationChunkIds.length > 0) {
-      const document =
-        await tx.document.findFirst({
+  return prisma.$transaction(
+    async (
+      tx,
+    ) => {
+      const conversation =
+        await tx.conversation.findFirst({
           where: {
-            id: conversation.documentId,
-            ...tenantWhere(tenant),
-            deletedAt: null,
+            id:
+              conversationId,
+
+            ...tenantWhere(
+              tenant,
+            ),
+
+            deletedAt:
+              null,
           },
 
           select: {
-            activeVersionId: true,
+            id:
+              true,
+
+            documentId:
+              true,
           },
         });
 
       if (
-        !document ||
-        !document.activeVersionId
+        !conversation
       ) {
-        throw new InvalidAssistantCitationError(
-          "The conversation document has no active version",
-        );
+        throw new ConversationNotFoundError();
       }
 
-      const allowedChunks =
-        await tx.documentChunk.findMany({
+      /*
+       * Lock the document row while validating the
+       * active version and persisting the answer.
+       *
+       * A replacement activation also updates this
+       * row, so it cannot silently switch versions
+       * between this check and message persistence.
+       */
+      const lockedDocuments =
+        await tx.$queryRaw<
+          LockedDocumentRow[]
+        >`
+          SELECT
+            "id" AS "id",
+            "active_version_id" AS "activeVersionId"
+
+          FROM "documents"
+
+          WHERE
+            "id" =
+              CAST(${conversation.documentId} AS uuid)
+
+            AND "owner_id" =
+              CAST(${tenant.ownerId} AS uuid)
+
+            AND "deleted_at"
+              IS NULL
+
+            AND "status" =
+              'READY'::"DocumentStatus"
+
+            AND "active_version_id" =
+              CAST(${input.expectedActiveVersionId} AS uuid)
+
+          FOR SHARE
+        `;
+
+      const lockedDocument =
+        lockedDocuments[0];
+
+      if (
+        !lockedDocument
+      ) {
+        throw new ConversationDocumentChangedError();
+      }
+
+      const activeVersion =
+        await tx.documentVersion.findFirst({
           where: {
-            id: {
-              in: citationChunkIds,
-            },
+            id:
+              input.expectedActiveVersionId,
 
-            versionId:
-              document.activeVersionId,
+            documentId:
+              conversation.documentId,
 
-            version: {
-              documentId:
-                conversation.documentId,
-            },
+            deletedAt:
+              null,
+
+            status:
+              DocumentVersionStatus.READY,
           },
 
           select: {
-            id: true,
+            id:
+              true,
           },
         });
 
       if (
-        allowedChunks.length !==
-        citationChunkIds.length
+        !activeVersion
       ) {
-        throw new InvalidAssistantCitationError(
-          "One or more citations do not belong to the active document version",
+        throw new ConversationDocumentChangedError();
+      }
+
+      const citationByChunkId =
+        new Map<
+          string,
+          string
+        >();
+
+      for (
+        const citation of input.citations
+      ) {
+        citationByChunkId.set(
+          citation.chunkId,
+          citation.quote,
         );
       }
-    }
 
-    const message =
-      await tx.message.create({
-        data: {
-          conversationId,
-          role: MessageRole.ASSISTANT,
-          content: input.content,
+      const citationChunkIds = [
+        ...citationByChunkId.keys(),
+      ];
 
-          citations:
-            citationChunkIds.length === 0
-              ? undefined
-              : {
-                  create:
-                    citationChunkIds.map(
-                      (chunkId) => ({
-                        chunkId,
+      if (
+        citationChunkIds.length >
+        0
+      ) {
+        const allowedChunks =
+          await tx.documentChunk.findMany({
+            where: {
+              id: {
+                in:
+                  citationChunkIds,
+              },
 
-                        quote:
-                          citationByChunkId.get(
-                            chunkId,
-                          )!,
-                      }),
-                    ),
-                },
-        },
+              versionId:
+                input.expectedActiveVersionId,
 
-        include: {
-          citations: {
-            orderBy: {
-              createdAt: "asc",
+              version: {
+                documentId:
+                  conversation.documentId,
+              },
             },
 
-            include: {
-              chunk: {
-                select: {
-                  pageNumber: true,
+            select: {
+              id:
+                true,
+            },
+          });
+
+        if (
+          allowedChunks.length !==
+          citationChunkIds.length
+        ) {
+          throw new InvalidAssistantCitationError(
+            "One or more citations do not belong to the expected active document version",
+          );
+        }
+      }
+
+      const message =
+        await tx.message.create({
+          data: {
+            conversationId,
+
+            role:
+              MessageRole.ASSISTANT,
+
+            content:
+              input.content,
+
+            citations:
+              citationChunkIds.length ===
+              0
+                ? undefined
+                : {
+                    create:
+                      citationChunkIds.map(
+                        (
+                          chunkId,
+                        ) => ({
+                          chunkId,
+
+                          quote:
+                            citationByChunkId.get(
+                              chunkId,
+                            )!,
+                        }),
+                      ),
+                  },
+          },
+
+          include: {
+            citations: {
+              orderBy: {
+                createdAt:
+                  "asc",
+              },
+
+              include: {
+                chunk: {
+                  select: {
+                    pageNumber:
+                      true,
+                  },
                 },
               },
             },
           },
+        });
+
+      await tx.conversation.update({
+        where: {
+          id:
+            conversationId,
+        },
+
+        data: {
+          updatedAt:
+            new Date(),
         },
       });
 
-    await tx.conversation.update({
-      where: {
-        id: conversationId,
-      },
-
-      data: {
-        updatedAt: new Date(),
-      },
-    });
-
-    return message;
-  });
+      return message;
+    },
+  );
 }
 
 export async function deleteConversationForTenant(
@@ -396,12 +575,19 @@ export async function deleteConversationForTenant(
   const result =
     await prisma.conversation.deleteMany({
       where: {
-        id: conversationId,
-        ...tenantWhere(tenant),
+        id:
+          conversationId,
+
+        ...tenantWhere(
+          tenant,
+        ),
       },
     });
 
-  if (result.count === 0) {
+  if (
+    result.count ===
+    0
+  ) {
     throw new ConversationNotFoundError();
   }
 }

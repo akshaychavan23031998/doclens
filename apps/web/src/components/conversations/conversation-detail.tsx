@@ -39,7 +39,8 @@ import {
 } from "@/lib/queries/conversations";
 
 interface ConversationDetailProps {
-  conversationId: string;
+  conversationId:
+    string;
 }
 
 export function ConversationDetail({
@@ -50,7 +51,9 @@ export function ConversationDetail({
       conversationId,
     );
 
-  if (query.isPending) {
+  if (
+    query.isPending
+  ) {
     return (
       <div className="flex min-h-64 items-center justify-center">
         <LoaderCircle className="size-6 animate-spin" />
@@ -58,7 +61,9 @@ export function ConversationDetail({
     );
   }
 
-  if (query.isError) {
+  if (
+    query.isError
+  ) {
     return (
       <div className="space-y-5">
         <Button
@@ -77,8 +82,7 @@ export function ConversationDetail({
           <CardContent className="space-y-4 p-6">
             <p className="text-destructive">
               {
-                query.error
-                  .message
+                query.error.message
               }
             </p>
 
@@ -100,6 +104,14 @@ export function ConversationDetail({
 
   const conversation =
     query.data;
+
+  const chatReady =
+    conversation.document.status ===
+      "READY" &&
+    Boolean(
+      conversation.document
+        .activeVersionId,
+    );
 
   return (
     <div className="space-y-4">
@@ -128,8 +140,8 @@ export function ConversationDetail({
 
               <DocumentStatusBadge
                 status={
-                  conversation
-                    .document.status
+                  conversation.document
+                    .status
                 }
               />
             </div>
@@ -141,8 +153,8 @@ export function ConversationDetail({
               <FileText className="size-4" />
 
               {
-                conversation
-                  .document.name
+                conversation.document
+                  .name
               }
             </Link>
           </div>
@@ -181,15 +193,21 @@ export function ConversationDetail({
           conversationId={
             conversation.id
           }
+          disabled={
+            !chatReady
+          }
+          disabledReason={
+            "The active document version must finish processing before questions can be answered."
+          }
         />
       </Card>
 
       <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
-        User messages are persisted now.
-        Assistant generation is intentionally
-        connected in the next AI/RAG phase.
-        The message and citation UI is already
-        ready for those responses.
+        Answers are generated only from
+        retrieved evidence in the active
+        document version. When the evidence
+        is insufficient, DocLens abstains
+        instead of guessing.
       </div>
     </div>
   );

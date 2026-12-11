@@ -20,6 +20,8 @@ export {
   conversationMessageSchema,
   conversationResponseSchema,
   conversationSummarySchema,
+  conversationTurnResponseSchema,
+  conversationTurnSchema,
   createConversationRequestSchema,
   createConversationResponseSchema,
   createUserMessageRequestSchema,
@@ -32,6 +34,7 @@ export type {
   ConversationListQuery,
   ConversationMessageDto,
   ConversationSummaryDto,
+  ConversationTurnDto,
   CreateConversationRequest,
   CreateUserMessageRequest,
 } from "./conversations.js";

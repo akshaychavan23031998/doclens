@@ -2,10 +2,11 @@
 
 import {
   conversationListResponseSchema,
-  conversationMessageResponseSchema,
   conversationResponseSchema,
+  conversationTurnResponseSchema,
   createConversationResponseSchema,
   type ConversationDetailDto,
+  type ConversationMessageDto,
 } from "@doclens/contracts";
 
 import {
@@ -72,7 +73,8 @@ export function useConversationsQuery(
         conversationListResponseSchema,
       ),
 
-    staleTime: 15_000,
+    staleTime:
+      15_000,
   });
 }
 
@@ -85,15 +87,16 @@ export function useConversationQuery(
         conversationId,
       ),
 
-    queryFn: async () => {
-      const response =
-        await apiRequest(
-          `/api/v1/conversations/${conversationId}`,
-          conversationResponseSchema,
-        );
+    queryFn:
+      async () => {
+        const response =
+          await apiRequest(
+            `/api/v1/conversations/${conversationId}`,
+            conversationResponseSchema,
+          );
 
-      return response.data;
-    },
+        return response.data;
+      },
 
     enabled:
       conversationId.length >
@@ -102,8 +105,11 @@ export function useConversationQuery(
 }
 
 interface CreateConversationVariables {
-  documentId: string;
-  title?: string;
+  documentId:
+    string;
+
+  title?:
+    string;
 }
 
 export function useCreateConversationMutation() {
@@ -111,45 +117,107 @@ export function useCreateConversationMutation() {
     useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      documentId,
-      title,
-    }: CreateConversationVariables) => {
-      const response =
-        await apiRequest(
-          "/api/v1/conversations",
-          createConversationResponseSchema,
-          {
-            method: "POST",
+    mutationFn:
+      async ({
+        documentId,
+        title,
+      }: CreateConversationVariables) => {
+        const response =
+          await apiRequest(
+            "/api/v1/conversations",
+            createConversationResponseSchema,
+            {
+              method:
+                "POST",
 
-            body: JSON.stringify({
-              documentId,
+              body:
+                JSON.stringify({
+                  documentId,
 
-              ...(title?.trim()
-                ? {
-                    title:
-                      title.trim(),
-                  }
-                : {}),
-            }),
-          },
-        );
+                  ...(
+                    title?.trim()
+                      ? {
+                          title:
+                            title.trim(),
+                        }
+                      : {}
+                  ),
+                }),
+            },
+          );
 
-      return response.data;
-    },
+        return response.data;
+      },
 
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey:
-          conversationQueryKeys.lists(),
-      });
-    },
+    onSuccess:
+      async () => {
+        await queryClient.invalidateQueries({
+          queryKey:
+            conversationQueryKeys.lists(),
+        });
+      },
   });
 }
 
 interface AppendMessageVariables {
-  conversationId: string;
-  content: string;
+  conversationId:
+    string;
+
+  content:
+    string;
+}
+
+function appendMessages(
+  current:
+    ConversationDetailDto,
+
+  messages:
+    ConversationMessageDto[],
+): ConversationDetailDto {
+  const existingIds =
+    new Set(
+      current.messages.map(
+        (
+          message,
+        ) =>
+          message.id,
+      ),
+    );
+
+  const newMessages =
+    messages.filter(
+      (
+        message,
+      ) =>
+        !existingIds.has(
+          message.id,
+        ),
+    );
+
+  if (
+    newMessages.length ===
+    0
+  ) {
+    return current;
+  }
+
+  const updatedAt =
+    newMessages[
+      newMessages.length -
+      1
+    ]?.createdAt ??
+    current.updatedAt;
+
+  return {
+    ...current,
+
+    messages: [
+      ...current.messages,
+      ...newMessages,
+    ],
+
+    updatedAt,
+  };
 }
 
 export function useAppendMessageMutation() {
@@ -157,71 +225,84 @@ export function useAppendMessageMutation() {
     useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      conversationId,
-      content,
-    }: AppendMessageVariables) => {
-      const response =
-        await apiRequest(
-          `/api/v1/conversations/${conversationId}/messages`,
-          conversationMessageResponseSchema,
-          {
-            method: "POST",
+    mutationFn:
+      async ({
+        conversationId,
+        content,
+      }: AppendMessageVariables) => {
+        const response =
+          await apiRequest(
+            `/api/v1/conversations/${conversationId}/messages`,
+            conversationTurnResponseSchema,
+            {
+              method:
+                "POST",
 
-            body: JSON.stringify({
-              content,
-            }),
+              body:
+                JSON.stringify({
+                  content,
+                }),
+            },
+          );
+
+        return response.data;
+      },
+
+    onSuccess:
+      async (
+        turn,
+        variables,
+      ) => {
+        queryClient.setQueryData<
+          ConversationDetailDto
+        >(
+          conversationQueryKeys.detail(
+            variables.conversationId,
+          ),
+
+          (
+            current,
+          ) => {
+            if (
+              !current
+            ) {
+              return current;
+            }
+
+            return appendMessages(
+              current,
+              [
+                turn.userMessage,
+                turn.assistantMessage,
+              ],
+            );
           },
         );
 
-      return response.data;
-    },
+        await queryClient.invalidateQueries({
+          queryKey:
+            conversationQueryKeys.lists(),
+        });
+      },
 
-    onSuccess: async (
-      message,
-      variables,
-    ) => {
-      queryClient.setQueryData<
-        ConversationDetailDto
-      >(
-        conversationQueryKeys.detail(
-          variables.conversationId,
-        ),
-        (current) => {
-          if (!current) {
-            return current;
-          }
-
-          const exists =
-            current.messages.some(
-              (item) =>
-                item.id ===
-                message.id,
-            );
-
-          if (exists) {
-            return current;
-          }
-
-          return {
-            ...current,
-
-            messages: [
-              ...current.messages,
-              message,
-            ],
-
-            updatedAt:
-              message.createdAt,
-          };
-        },
-      );
-
-      await queryClient.invalidateQueries({
-        queryKey:
-          conversationQueryKeys.lists(),
-      });
-    },
+    onError:
+      async (
+        _error,
+        variables,
+      ) => {
+        /*
+         * USER may already have been persisted
+         * before retrieval/generation failed.
+         *
+         * Refetch so UI reflects server truth.
+         */
+        await queryClient.invalidateQueries({
+          queryKey:
+            conversationQueryKeys.detail(
+              variables.conversationId,
+            ),
+        });
+      },
   });
 }
 
@@ -230,33 +311,37 @@ export function useDeleteConversationMutation() {
     useQueryClient();
 
   return useMutation({
-    mutationFn: async (
-      conversationId: string,
-    ) => {
-      await apiRequestVoid(
-        `/api/v1/conversations/${conversationId}`,
-        {
-          method: "DELETE",
-        },
-      );
+    mutationFn:
+      async (
+        conversationId:
+          string,
+      ) => {
+        await apiRequestVoid(
+          `/api/v1/conversations/${conversationId}`,
+          {
+            method:
+              "DELETE",
+          },
+        );
 
-      return conversationId;
-    },
+        return conversationId;
+      },
 
-    onSuccess: async (
-      conversationId,
-    ) => {
-      queryClient.removeQueries({
-        queryKey:
-          conversationQueryKeys.detail(
-            conversationId,
-          ),
-      });
+    onSuccess:
+      async (
+        conversationId,
+      ) => {
+        queryClient.removeQueries({
+          queryKey:
+            conversationQueryKeys.detail(
+              conversationId,
+            ),
+        });
 
-      await queryClient.invalidateQueries({
-        queryKey:
-          conversationQueryKeys.lists(),
-      });
-    },
+        await queryClient.invalidateQueries({
+          queryKey:
+            conversationQueryKeys.lists(),
+        });
+      },
   });
 }

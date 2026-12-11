@@ -22,17 +22,36 @@ import {
 } from "@/lib/queries/conversations";
 
 interface MessageComposerProps {
-  conversationId: string;
+  conversationId:
+    string;
+
+  disabled?:
+    boolean;
+
+  disabledReason?:
+    string;
 }
 
 export function MessageComposer({
   conversationId,
+  disabled = false,
+  disabledReason,
 }: MessageComposerProps) {
-  const [content, setContent] =
-    useState("");
+  const [
+    content,
+    setContent,
+  ] =
+    useState(
+      "",
+    );
 
-  const [error, setError] =
-    useState<string | null>(
+  const [
+    error,
+    setError,
+  ] =
+    useState<
+      string | null
+    >(
       null,
     );
 
@@ -42,10 +61,19 @@ export function MessageComposer({
   const trimmed =
     content.trim();
 
-  async function submitMessage() {
-    setError(null);
+  const isDisabled =
+    disabled ||
+    mutation.isPending;
 
-    if (!trimmed) {
+  async function submitMessage() {
+    setError(
+      null,
+    );
+
+    if (
+      disabled ||
+      !trimmed
+    ) {
       return;
     }
 
@@ -63,16 +91,22 @@ export function MessageComposer({
     try {
       await mutation.mutateAsync({
         conversationId,
+
         content:
           trimmed,
       });
 
-      setContent("");
-    } catch (mutationError) {
+      setContent(
+        "",
+      );
+    } catch (
+      mutationError
+    ) {
       setError(
-        mutationError instanceof Error
+        mutationError instanceof
+          Error
           ? mutationError.message
-          : "Could not send message.",
+          : "Could not generate an answer.",
       );
     }
   }
@@ -82,13 +116,14 @@ export function MessageComposer({
       React.KeyboardEvent<HTMLTextAreaElement>,
   ) {
     if (
-      event.key === "Enter" &&
+      event.key ===
+        "Enter" &&
       !event.shiftKey
     ) {
       event.preventDefault();
 
       if (
-        !mutation.isPending
+        !isDisabled
       ) {
         void submitMessage();
       }
@@ -100,15 +135,23 @@ export function MessageComposer({
       <div className="mx-auto max-w-4xl space-y-2">
         <div className="flex items-end gap-2 rounded-xl border bg-card p-2">
           <textarea
-            value={content}
-            rows={2}
+            value={
+              content
+            }
+            rows={
+              2
+            }
             maxLength={
               MAX_CHAT_MESSAGE_LENGTH
             }
             disabled={
-              mutation.isPending
+              isDisabled
             }
-            placeholder="Ask something about this document..."
+            placeholder={
+              disabled
+                ? "This document is not ready for chat yet."
+                : "Ask something about this document..."
+            }
             className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
             onChange={(
               event,
@@ -126,7 +169,7 @@ export function MessageComposer({
             type="button"
             size="icon"
             disabled={
-              mutation.isPending ||
+              isDisabled ||
               !trimmed
             }
             onClick={() => {
@@ -144,8 +187,14 @@ export function MessageComposer({
 
         <div className="flex justify-between gap-4 text-xs text-muted-foreground">
           <span>
-            Enter to send ·
-            Shift + Enter for a new line
+            {mutation.isPending
+              ? "Searching the active document and generating a grounded answer..."
+              : disabled
+                ? (
+                    disabledReason ??
+                    "Document must be READY before chatting."
+                  )
+                : "Enter to send · Shift + Enter for a new line"}
           </span>
 
           <span>
@@ -161,7 +210,9 @@ export function MessageComposer({
 
         {error ? (
           <p className="text-sm text-destructive">
-            {error}
+            {
+              error
+            }
           </p>
         ) : null}
       </div>

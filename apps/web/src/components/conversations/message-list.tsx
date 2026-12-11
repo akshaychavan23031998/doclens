@@ -26,18 +26,26 @@ function formatTime(
   return new Intl.DateTimeFormat(
     "en-IN",
     {
-      dateStyle: "medium",
-      timeStyle: "short",
+      dateStyle:
+        "medium",
+
+      timeStyle:
+        "short",
     },
   ).format(
-    new Date(value),
+    new Date(
+      value,
+    ),
   );
 }
 
 export function MessageList({
   messages,
 }: MessageListProps) {
-  if (messages.length === 0) {
+  if (
+    messages.length ===
+    0
+  ) {
     return (
       <div className="flex min-h-80 flex-col items-center justify-center px-6 text-center">
         <span className="flex size-12 items-center justify-center rounded-full bg-muted">
@@ -49,10 +57,10 @@ export function MessageList({
         </p>
 
         <p className="mt-1 max-w-md text-sm text-muted-foreground">
-          Send your first question about
-          this document. AI-generated
-          answers will be connected in the
-          next RAG phase.
+          Ask a question about the active
+          document. DocLens will retrieve
+          evidence first and answer only
+          from that evidence.
         </p>
       </div>
     );
@@ -61,7 +69,9 @@ export function MessageList({
   return (
     <div className="space-y-6 p-4 sm:p-6">
       {messages.map(
-        (message) => {
+        (
+          message,
+        ) => {
           const isUser =
             message.role ===
             "USER";
@@ -73,6 +83,7 @@ export function MessageList({
               }
               className={cn(
                 "flex gap-3",
+
                 isUser &&
                   "justify-end",
               )}
@@ -115,9 +126,11 @@ export function MessageList({
                       : "text-muted-foreground",
                   )}
                 >
-                  {formatTime(
-                    message.createdAt,
-                  )}
+                  {
+                    formatTime(
+                      message.createdAt,
+                    )
+                  }
                 </p>
               </div>
             </div>

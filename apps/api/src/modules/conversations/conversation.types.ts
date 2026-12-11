@@ -5,5 +5,10 @@ export interface AssistantCitationInput {
 
 export interface AppendAssistantMessageInput {
   content: string;
-  citations: AssistantCitationInput[];
+
+  expectedActiveVersionId:
+    string;
+
+  citations:
+    AssistantCitationInput[];
 }
