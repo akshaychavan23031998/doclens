@@ -10,6 +10,9 @@ out/
 coverage/
 *.tsbuildinfo
 
+# Generated code
+packages/database/src/generated/
+
 # Environment variables and secrets
 .env
 .env.*
