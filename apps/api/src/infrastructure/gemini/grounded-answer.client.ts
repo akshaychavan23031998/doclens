@@ -10,6 +10,10 @@ import {
   env,
 } from "../../config/env.js";
 
+import {
+  logger,
+} from "../../lib/logger.js";
+
 import type {
   SelectedEvidence,
 } from "../../modules/retrieval/retrieval.types.js";
@@ -51,10 +55,45 @@ export interface GroundedAnswerRequest {
     SelectedEvidence[];
 }
 
+export type GroundedAnswerProviderErrorKind =
+  | "INVALID_REQUEST"
+  | "NOT_CONFIGURED"
+  | "TEST_BLOCKED"
+  | "REQUEST_FAILED"
+  | "INVALID_RESPONSE";
+
+export interface GroundedAnswerProviderErrorOptions {
+  kind:
+    GroundedAnswerProviderErrorKind;
+
+  providerStatus?:
+    number;
+
+  retryable?:
+    boolean;
+
+  attempts?:
+    number;
+}
+
 export class GroundedAnswerProviderError
   extends Error {
+  public readonly kind:
+    GroundedAnswerProviderErrorKind;
+
+  public readonly providerStatus?:
+    number;
+
+  public readonly retryable:
+    boolean;
+
+  public readonly attempts:
+    number;
+
   public constructor(
     message: string,
+    options:
+      GroundedAnswerProviderErrorOptions,
   ) {
     super(
       message,
@@ -62,8 +101,50 @@ export class GroundedAnswerProviderError
 
     this.name =
       "GroundedAnswerProviderError";
+
+    this.kind =
+      options.kind;
+
+    this.providerStatus =
+      options.providerStatus;
+
+    this.retryable =
+      options.retryable ??
+      false;
+
+    this.attempts =
+      options.attempts ??
+      1;
   }
 }
+
+interface ProviderErrorShape {
+  status?:
+    unknown;
+}
+
+export interface GroundedAnswerRetryOptions {
+  maxAttempts?:
+    number;
+
+  baseDelayMs?:
+    number;
+
+  sleep?:
+    (
+      delayMs:
+        number,
+    ) => Promise<void>;
+
+  random?:
+    () => number;
+}
+
+const DEFAULT_MAX_ATTEMPTS =
+  3;
+
+const DEFAULT_RETRY_BASE_DELAY_MS =
+  250;
 
 let client:
   | GoogleGenAI
@@ -77,6 +158,10 @@ function getClient():
   ) {
     throw new GroundedAnswerProviderError(
       "Live Gemini generation calls are disabled during automated tests",
+      {
+        kind:
+          "TEST_BLOCKED",
+      },
     );
   }
 
@@ -85,6 +170,10 @@ function getClient():
   ) {
     throw new GroundedAnswerProviderError(
       "Gemini generation is not configured",
+      {
+        kind:
+          "NOT_CONFIGURED",
+      },
     );
   }
 
@@ -221,6 +310,277 @@ For ABSTAIN:
 - answer should briefly state that the supplied evidence is insufficient.
 `.trim();
 
+function getProviderStatus(
+  error: unknown,
+):
+  | number
+  | undefined {
+  if (
+    typeof error !==
+      "object" ||
+    error ===
+      null
+  ) {
+    return undefined;
+  }
+
+  const status =
+    (
+      error as
+        ProviderErrorShape
+    ).status;
+
+  if (
+    typeof status !==
+      "number" ||
+    !Number.isInteger(
+      status,
+    )
+  ) {
+    return undefined;
+  }
+
+  return status;
+}
+
+function isTimeoutLikeError(
+  error: unknown,
+): boolean {
+  if (
+    !(error instanceof Error)
+  ) {
+    return false;
+  }
+
+  return (
+    error.name ===
+      "TimeoutError" ||
+    error.name ===
+      "AbortError"
+  );
+}
+
+export function isRetryableGeminiStatus(
+  status:
+    | number
+    | undefined,
+): boolean {
+  if (
+    status ===
+      undefined
+  ) {
+    return false;
+  }
+
+  if (
+    status ===
+      408 ||
+    status ===
+      429
+  ) {
+    return true;
+  }
+
+  return (
+    status >=
+      500 &&
+    status <=
+      599
+  );
+}
+
+export function classifyGroundedAnswerProviderError(
+  error: unknown,
+): GroundedAnswerProviderError {
+  if (
+    error instanceof
+    GroundedAnswerProviderError
+  ) {
+    return error;
+  }
+
+  const providerStatus =
+    getProviderStatus(
+      error,
+    );
+
+  const retryable =
+    isRetryableGeminiStatus(
+      providerStatus,
+    ) ||
+    isTimeoutLikeError(
+      error,
+    );
+
+  return new GroundedAnswerProviderError(
+    "Gemini grounded answer request failed",
+    {
+      kind:
+        "REQUEST_FAILED",
+
+      providerStatus,
+
+      retryable,
+    },
+  );
+}
+
+function calculateRetryDelay(
+  attempt:
+    number,
+  baseDelayMs:
+    number,
+  random:
+    () => number,
+): number {
+  const exponentialDelay =
+    baseDelayMs *
+    2 ** (
+      attempt -
+      1
+    );
+
+  const jitter =
+    Math.floor(
+      exponentialDelay *
+        0.25 *
+        random(),
+    );
+
+  return (
+    exponentialDelay +
+    jitter
+  );
+}
+
+function defaultSleep(
+  delayMs:
+    number,
+): Promise<void> {
+  return new Promise(
+    (
+      resolve,
+    ) => {
+      setTimeout(
+        resolve,
+        delayMs,
+      );
+    },
+  );
+}
+
+export async function executeWithGroundedAnswerRetry<
+  T,
+>(
+  operation:
+    () => Promise<T>,
+  options:
+    GroundedAnswerRetryOptions = {},
+): Promise<T> {
+  const maxAttempts =
+    options.maxAttempts ??
+    DEFAULT_MAX_ATTEMPTS;
+
+  const baseDelayMs =
+    options.baseDelayMs ??
+    DEFAULT_RETRY_BASE_DELAY_MS;
+
+  const sleep =
+    options.sleep ??
+    defaultSleep;
+
+  const random =
+    options.random ??
+    Math.random;
+
+  if (
+    !Number.isInteger(
+      maxAttempts,
+    ) ||
+    maxAttempts <
+      1
+  ) {
+    throw new Error(
+      "maxAttempts must be a positive integer",
+    );
+  }
+
+  if (
+    !Number.isFinite(
+      baseDelayMs,
+    ) ||
+    baseDelayMs <
+      0
+  ) {
+    throw new Error(
+      "baseDelayMs must be a non-negative number",
+    );
+  }
+
+  for (
+    let attempt = 1;
+    attempt <=
+    maxAttempts;
+    attempt +=
+      1
+  ) {
+    try {
+      return await operation();
+    } catch (
+      error
+    ) {
+      const providerError =
+        classifyGroundedAnswerProviderError(
+          error,
+        );
+
+      const shouldRetry =
+        providerError
+          .retryable &&
+        attempt <
+          maxAttempts;
+
+      if (
+        !shouldRetry
+      ) {
+        throw new GroundedAnswerProviderError(
+          providerError.message,
+          {
+            kind:
+              providerError.kind,
+
+            providerStatus:
+              providerError
+                .providerStatus,
+
+            retryable:
+              providerError
+                .retryable,
+
+            attempts:
+              attempt,
+          },
+        );
+      }
+
+      const delayMs =
+        calculateRetryDelay(
+          attempt,
+          baseDelayMs,
+          random,
+        );
+
+      await sleep(
+        delayMs,
+      );
+    }
+  }
+
+  throw new Error(
+    "Grounded answer retry loop exited unexpectedly",
+  );
+}
+
 export async function generateGroundedAnswer(
   request:
     GroundedAnswerRequest,
@@ -231,6 +591,10 @@ export async function generateGroundedAnswer(
   ) {
     throw new GroundedAnswerProviderError(
       "Grounded generation requires evidence",
+      {
+        kind:
+          "INVALID_REQUEST",
+      },
     );
   }
 
@@ -238,51 +602,77 @@ export async function generateGroundedAnswer(
 
   try {
     response =
-      await getClient()
-        .models
-        .generateContent({
-          model:
-            env.GEMINI_GENERATION_MODEL,
+      await executeWithGroundedAnswerRetry(
+        () =>
+          getClient()
+            .models
+            .generateContent({
+              model:
+                env.GEMINI_GENERATION_MODEL,
 
-          contents:
-            createGroundedPrompt(
-              request,
-            ),
+              contents:
+                createGroundedPrompt(
+                  request,
+                ),
 
-          config: {
-            systemInstruction:
-              GROUNDED_SYSTEM_INSTRUCTION,
+              config: {
+                systemInstruction:
+                  GROUNDED_SYSTEM_INSTRUCTION,
 
-            temperature:
-              0,
+                temperature:
+                  0,
 
-            maxOutputTokens:
-              1_000,
+                maxOutputTokens:
+                  1_000,
 
-            responseMimeType:
-              "application/json",
+                responseMimeType:
+                  "application/json",
 
-            responseJsonSchema,
+                responseJsonSchema,
 
-            abortSignal:
-              AbortSignal.timeout(
-                env.GEMINI_GENERATION_TIMEOUT_MS,
-              ),
-          },
-        });
+                abortSignal:
+                  AbortSignal.timeout(
+                    env.GEMINI_GENERATION_TIMEOUT_MS,
+                  ),
+              },
+            }),
+      );
   } catch (
     error
   ) {
-    if (
-      error instanceof
-      GroundedAnswerProviderError
-    ) {
-      throw error;
-    }
+    const providerError =
+      classifyGroundedAnswerProviderError(
+        error,
+      );
 
-    throw new GroundedAnswerProviderError(
-      "Gemini grounded answer request failed",
+    logger.warn(
+      {
+        provider:
+          "gemini",
+
+        operation:
+          "grounded-answer",
+
+        providerStatus:
+          providerError
+            .providerStatus,
+
+        retryable:
+          providerError
+            .retryable,
+
+        attempts:
+          providerError
+            .attempts,
+
+        errorKind:
+          providerError
+            .kind,
+      },
+      "Gemini grounded answer generation failed",
     );
+
+    throw providerError;
   }
 
   const text =
@@ -293,6 +683,10 @@ export async function generateGroundedAnswer(
   ) {
     throw new GroundedAnswerProviderError(
       "Gemini returned an empty grounded answer",
+      {
+        kind:
+          "INVALID_RESPONSE",
+      },
     );
   }
 
@@ -307,6 +701,10 @@ export async function generateGroundedAnswer(
   } catch {
     throw new GroundedAnswerProviderError(
       "Gemini returned invalid JSON",
+      {
+        kind:
+          "INVALID_RESPONSE",
+      },
     );
   }
 
@@ -320,6 +718,10 @@ export async function generateGroundedAnswer(
   ) {
     throw new GroundedAnswerProviderError(
       "Gemini returned an invalid grounded answer structure",
+      {
+        kind:
+          "INVALID_RESPONSE",
+      },
     );
   }
 

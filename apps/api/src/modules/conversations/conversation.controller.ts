@@ -10,6 +10,10 @@ import {
   uuidSchema,
 } from "@doclens/contracts";
 
+import {
+  GroundedAnswerProviderError,
+} from "../../infrastructure/gemini/grounded-answer.client.js";
+
 import type {
   TenantContext,
 } from "../../lib/tenant-context.js";
@@ -99,6 +103,17 @@ function mapConversationError(
       409,
       "INVALID_CITATION",
       error.message,
+    );
+  }
+
+  if (
+    error instanceof
+    GroundedAnswerProviderError
+  ) {
+    throw new AppError(
+      503,
+      "AI_PROVIDER_UNAVAILABLE",
+      "The AI answer service is temporarily unavailable. Please retry shortly.",
     );
   }
 

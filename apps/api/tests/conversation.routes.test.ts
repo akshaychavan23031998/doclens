@@ -10,6 +10,10 @@ import {
 } from "vitest";
 
 import {
+  GroundedAnswerProviderError,
+} from "../src/infrastructure/gemini/grounded-answer.client.js";
+
+import {
   errorHandler,
 } from "../src/middleware/error-handler.js";
 
@@ -268,6 +272,80 @@ describe(
             .assistantMessage.role,
         ).toBe(
           "ASSISTANT",
+        );
+      },
+    );
+
+    it(
+      "returns a safe 503 when grounded generation is unavailable",
+      async () => {
+        const {
+          app,
+          service,
+        } =
+          createTestApp();
+
+        service
+          .appendUserMessageAndAnswer
+          .mockRejectedValue(
+            new GroundedAnswerProviderError(
+              "Gemini grounded answer request failed",
+              {
+                kind:
+                  "REQUEST_FAILED",
+
+                providerStatus:
+                  503,
+
+                retryable:
+                  true,
+
+                attempts:
+                  3,
+              },
+            ),
+          );
+
+        const response =
+          await request(
+            app,
+          )
+            .post(
+              "/conversations/33333333-3333-4333-8333-333333333333/messages",
+            )
+            .send({
+              content:
+                "What is revenue?",
+            });
+
+        expect(
+          response.status,
+        ).toBe(
+          503,
+        );
+
+        expect(
+          response.body,
+        ).toMatchObject({
+          error: {
+            code:
+              "AI_PROVIDER_UNAVAILABLE",
+
+            message:
+              "The AI answer service is temporarily unavailable. Please retry shortly.",
+          },
+        });
+
+        expect(
+          response.body.error,
+        ).not.toHaveProperty(
+          "providerStatus",
+        );
+
+        expect(
+          response.body.error,
+        ).not.toHaveProperty(
+          "details",
         );
       },
     );
