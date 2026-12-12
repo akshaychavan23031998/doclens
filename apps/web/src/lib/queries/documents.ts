@@ -64,6 +64,21 @@ export const documentQueryKeys = {
     ] as const,
 };
 
+const DOCUMENT_STATUS_POLL_INTERVAL_MS =
+  4_000;
+
+function isDocumentStillProcessing(
+  document: DocumentDto,
+): boolean {
+  return [
+    "PENDING_UPLOAD",
+    "UPLOADED",
+    "PROCESSING",
+  ].includes(
+    document.status,
+  );
+}
+
 export function useDocumentsQuery(
   page = 1,
   limit = 20,
@@ -82,6 +97,29 @@ export function useDocumentsQuery(
       ),
 
     staleTime: 15_000,
+
+    refetchInterval: (
+      query,
+    ) => {
+      const response =
+        query.state.data;
+
+      if (!response) {
+        return false;
+      }
+
+      const hasProcessingDocument =
+        response.data.some(
+          isDocumentStillProcessing,
+        );
+
+      return hasProcessingDocument
+        ? DOCUMENT_STATUS_POLL_INTERVAL_MS
+        : false;
+    },
+
+    refetchIntervalInBackground:
+      false,
   });
 }
 
@@ -106,6 +144,26 @@ export function useDocumentQuery(
 
     enabled:
       documentId.length > 0,
+
+    refetchInterval: (
+      query,
+    ) => {
+      const document =
+        query.state.data;
+
+      if (!document) {
+        return false;
+      }
+
+      return isDocumentStillProcessing(
+        document,
+      )
+        ? DOCUMENT_STATUS_POLL_INTERVAL_MS
+        : false;
+    },
+
+    refetchIntervalInBackground:
+      false,
   });
 }
 

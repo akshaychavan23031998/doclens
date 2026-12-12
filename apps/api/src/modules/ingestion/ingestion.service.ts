@@ -237,6 +237,17 @@ export class IngestionService {
           error,
         );
 
+      logger.error(
+        {
+          documentId,
+          versionId,
+          err: error,
+          failureReason:
+            reason,
+        },
+        "document ingestion pipeline failed",
+      );
+
       try {
         await this.dependencies.repository
           .markIngestionFailed(
@@ -251,7 +262,8 @@ export class IngestionService {
           {
             documentId,
             versionId,
-            lifecycleError,
+            err:
+              lifecycleError,
           },
           "failed to persist document ingestion failure",
         );
@@ -284,7 +296,8 @@ export async function startDocumentIngestion(
       {
         documentId,
         versionId,
-        error,
+        err:
+          error,
       },
       "document ingestion failed",
     );

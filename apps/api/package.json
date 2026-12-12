@@ -16,6 +16,7 @@
     "@doclens/contracts": "workspace:*",
     "@doclens/database": "workspace:*",
     "@google/genai": "3.9.0",
+    "@napi-rs/canvas": "1.2.1",
     "@supabase/supabase-js": "^2.120.0",
     "@vercel/functions": "3.12.2",
     "cors": "^2.8.6",
