@@ -14,15 +14,19 @@ import {
   env,
 } from "../../config/env.js";
 
-import type {
-  TenantContext,
-} from "../../lib/tenant-context.js";
+import {
+  scheduleBackgroundTask,
+} from "../../infrastructure/vercel/background-task.js";
 
 import {
   createSignedDocumentUpload,
   getDocumentObjectInfo,
   removeDocumentObjects,
 } from "../../infrastructure/supabase/storage.client.js";
+
+import type {
+  TenantContext,
+} from "../../lib/tenant-context.js";
 
 import {
   startDocumentIngestion,
@@ -114,7 +118,8 @@ function toDocumentDto(
     versions:
       document.versions.map(
         (version) => ({
-          id: version.id,
+          id:
+            version.id,
 
           versionNumber:
             version.versionNumber,
@@ -179,6 +184,10 @@ export interface DocumentServiceDependencies {
     versionId: string,
   ): Promise<void>;
 
+  scheduleBackgroundTask(
+    task: Promise<void>,
+  ): void;
+
   repository:
     typeof repository;
 }
@@ -196,6 +205,8 @@ const defaultDependencies:
 
     startIngestion:
       startDocumentIngestion,
+
+    scheduleBackgroundTask,
 
     repository,
   };
@@ -432,11 +443,17 @@ export class DocumentService {
           versionId,
         );
 
-    void this.dependencies
-      .startIngestion(
-        tenant,
-        documentId,
-        versionId,
+    const ingestionTask =
+      this.dependencies
+        .startIngestion(
+          tenant,
+          documentId,
+          versionId,
+        );
+
+    this.dependencies
+      .scheduleBackgroundTask(
+        ingestionTask,
       );
 
     return toDocumentDto(

@@ -34,9 +34,12 @@ function createDocumentRecord() {
     new Date();
 
   return {
-    id: documentId,
+    id:
+      documentId,
+
     ownerId:
       tenant.ownerId,
+
     name:
       "Annual Report",
 
@@ -46,9 +49,14 @@ function createDocumentRecord() {
     activeVersionId:
       null,
 
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
+    createdAt:
+      now,
+
+    updatedAt:
+      now,
+
+    deletedAt:
+      null,
 
     versions: [
       {
@@ -157,6 +165,9 @@ function createDependencies() {
       vi.fn(),
 
     startIngestion:
+      vi.fn(),
+
+    scheduleBackgroundTask:
       vi.fn(),
 
     repository,
@@ -324,7 +335,7 @@ describe(
     );
 
     it(
-      "confirms an upload and starts ingestion when storage metadata matches",
+      "confirms an upload and schedules ingestion when storage metadata matches",
       async () => {
         const record =
           createDocumentRecord();
@@ -377,10 +388,13 @@ describe(
             ],
           });
 
+        const ingestionTask =
+          Promise.resolve();
+
         dependencies
           .startIngestion
-          .mockResolvedValue(
-            undefined,
+          .mockReturnValue(
+            ingestionTask,
           );
 
         const service =
@@ -415,6 +429,18 @@ describe(
           tenant,
           documentId,
           versionId,
+        );
+
+        expect(
+          dependencies
+            .scheduleBackgroundTask,
+        ).toHaveBeenCalledOnce();
+
+        expect(
+          dependencies
+            .scheduleBackgroundTask,
+        ).toHaveBeenCalledWith(
+          ingestionTask,
         );
       },
     );
@@ -484,6 +510,11 @@ describe(
         expect(
           dependencies
             .startIngestion,
+        ).not.toHaveBeenCalled();
+
+        expect(
+          dependencies
+            .scheduleBackgroundTask,
         ).not.toHaveBeenCalled();
       },
     );

@@ -78,13 +78,24 @@ export function DocumentList() {
           <Button
             variant="outline"
             size="sm"
+            disabled={
+              query.isFetching
+            }
             onClick={() => {
               void query.refetch();
             }}
           >
-            <RefreshCw className="size-4" />
+            <RefreshCw
+              className={`size-4 ${
+                query.isFetching
+                  ? "animate-spin"
+                  : ""
+              }`}
+            />
 
-            Retry
+            {query.isFetching
+              ? "Retrying..."
+              : "Retry"}
           </Button>
         </CardContent>
       </Card>
@@ -136,13 +147,24 @@ export function DocumentList() {
         <Button
           variant="ghost"
           size="sm"
+          disabled={
+            query.isFetching
+          }
           onClick={() => {
             void query.refetch();
           }}
         >
-          <RefreshCw className="size-4" />
+          <RefreshCw
+            className={`size-4 ${
+              query.isFetching
+                ? "animate-spin"
+                : ""
+            }`}
+          />
 
-          Refresh
+          {query.isFetching
+            ? "Refreshing..."
+            : "Refresh"}
         </Button>
       </CardHeader>
 
