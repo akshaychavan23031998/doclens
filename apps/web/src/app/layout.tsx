@@ -14,8 +14,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "DocLens",
-    template: "%s | DocLens",
+    default:
+      "DocLens - Source-Grounded Document Intelligence",
+
+    template:
+      "%s | DocLens - Source-Grounded Document Intelligence",
   },
 
   description:
