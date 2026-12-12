@@ -1,6 +1,6 @@
 import {
-  getDocument,
-} from "pdfjs-dist/legacy/build/pdf.mjs";
+  getDocumentProxy,
+} from "unpdf";
 
 export interface ExtractedPdfPage {
   pageNumber: number;
@@ -321,18 +321,14 @@ export async function extractPdf(
     );
   }
 
-  const loadingTask =
-    getDocument({
-      data:
-        new Uint8Array(
-          bytes,
-        ),
-    });
+  const pdf =
+    await getDocumentProxy(
+      new Uint8Array(
+        bytes,
+      ),
+    );
 
   try {
-    const pdf =
-      await loadingTask.promise;
-
     const pages:
       ExtractedPdfPage[] =
         [];
@@ -400,6 +396,6 @@ export async function extractPdf(
       pages,
     };
   } finally {
-    await loadingTask.destroy();
+    await pdf.loadingTask.destroy();
   }
 }
