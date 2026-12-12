@@ -127,6 +127,9 @@ export function AuthForm({
       return;
     }
 
+    const confirmationRedirectUrl =
+      `${window.location.origin}/auth/callback`;
+
     const {
       data,
       error,
@@ -135,6 +138,11 @@ export function AuthForm({
         email: values.email,
         password:
           values.password,
+
+        options: {
+          emailRedirectTo:
+            confirmationRedirectUrl,
+        },
       });
 
     if (error) {
@@ -147,7 +155,7 @@ export function AuthForm({
 
     if (!data.session) {
       setSuccessMessage(
-        "Account created. Check your email to confirm your account before signing in.",
+        "Account created. Check your email to confirm your account.",
       );
 
       return;
